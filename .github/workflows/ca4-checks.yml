@@ -1,0 +1,41 @@
+# Runs the checks of CA4 that need no cloud, no Docker and no cluster: "make verify" (do the files agree with each other?) and "make test"
+# (the unit tests: the spool, the retries, the duplicate rule, the run count, the keys, the certificates).
+# The same two commands run on the laptop. A red cross here means that a change broke one of them.
+name: CA4 checks
+
+on:
+  push:
+    paths:
+      - "CA4/**"
+      - ".github/workflows/ca4-checks.yml"
+  pull_request:
+    paths:
+      - "CA4/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: CA4
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install what the checks need
+        run: pip install -r tests/requirements.txt
+
+      - name: make verify (the files agree with each other)
+        run: python scripts/verify_ca4.py
+
+      - name: make test (unit tests)
+        run: python -m pytest tests -q

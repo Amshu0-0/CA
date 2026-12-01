@@ -1,0 +1,116 @@
+---
+# Turns the gateway machine into the cloud end of the WireGuard tunnel.
+# Every task checks first or is safe to repeat, so a second run reports changed=0.
+#
+# What it does, in order:
+#   1. installs WireGuard,
+#   2. turns on IP forwarding (now, and after every reboot, so a restarted gateway needs no manual step),
+#   3. makes the gateway's own key pair once (the private key never leaves the gateway),
+#   4. writes the tunnel configuration with the laptop's PUBLIC key and starts the tunnel at boot,
+#   5. copies the gateway's PUBLIC key to this computer, where the edge scripts read it.
+# The laptop's private key is made on the laptop (make edge-keys) and never reaches the gateway or Git.
+
+- name: Check that the laptop's public key exists on this computer (make edge-keys makes it)
+  ansible.builtin.stat:
+    path: "{{ playbook_dir }}/../../.secrets/edge/wg-edge.pub"
+  register: wg_gateway_edge_pub_file
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Stop with a clear message when it is missing
+  ansible.builtin.fail:
+    msg: "The laptop's WireGuard public key (CA4/.secrets/edge/wg-edge.pub) does not exist yet. Run:  make edge-keys   and then  make cluster-up  again."
+  when: not wg_gateway_edge_pub_file.stat.exists
+
+- name: Read the laptop's public key
+  ansible.builtin.set_fact:
+    wg_gateway_edge_public_key: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../.secrets/edge/wg-edge.pub') | trim }}"
+
+- name: Install WireGuard
+  ansible.builtin.apt:
+    name:
+      - wireguard
+      - wireguard-tools
+      - iptables
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Turn on IP forwarding now and after every reboot (the gateway forwards packets between the tunnel and the VPC)
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-ca4-forward.conf
+    content: |
+      # Managed by Ansible (infra/ansible/roles/wg_gateway). The gateway is a router between the WireGuard tunnel and the VPC.
+      net.ipv4.ip_forward = 1
+    mode: "0644"
+  register: wg_gateway_sysctl
+
+- name: Apply the setting now
+  ansible.builtin.command: sysctl --system
+  when: wg_gateway_sysctl.changed
+  changed_when: true
+
+- name: Create the folder for the WireGuard keys (root only)
+  ansible.builtin.file:
+    path: /etc/wireguard
+    state: directory
+    mode: "0700"
+
+- name: Make the gateway's private key (once; the file stays on this machine)
+  ansible.builtin.shell: umask 077 && wg genkey > /etc/wireguard/gateway.key
+  args:
+    creates: /etc/wireguard/gateway.key
+    executable: /bin/bash
+
+- name: Read the gateway's private key (for the configuration file only; never printed)
+  ansible.builtin.slurp:
+    src: /etc/wireguard/gateway.key
+  register: wg_gateway_private_key_file
+  no_log: true
+
+- name: Work out the gateway's public key
+  ansible.builtin.shell: wg pubkey < /etc/wireguard/gateway.key
+  args:
+    executable: /bin/bash
+  register: wg_gateway_public_key
+  changed_when: false
+
+- name: Write the tunnel configuration (it holds the private key, so only root can read it)
+  ansible.builtin.template:
+    src: wg0.conf.j2
+    dest: /etc/wireguard/wg0.conf
+    mode: "0600"
+  vars:
+    wg_gateway_private_key: "{{ wg_gateway_private_key_file.content | b64decode | trim }}"
+  notify: Restart WireGuard
+  no_log: true
+
+- name: Start the tunnel now and at every boot
+  ansible.builtin.systemd_service:
+    name: wg-quick@wg0
+    state: started
+    enabled: true
+
+- name: Apply a changed configuration now
+  ansible.builtin.meta: flush_handlers
+
+- name: Make the folder for the edge files on this computer
+  ansible.builtin.file:
+    path: "{{ playbook_dir }}/../../.secrets/edge"
+    state: directory
+    mode: "0755"
+  delegate_to: localhost
+  become: false
+
+- name: Save the gateway's public key on this computer (the edge scripts put it into the laptop's tunnel configuration)
+  ansible.builtin.copy:
+    content: "{{ wg_gateway_public_key.stdout }}\n"
+    dest: "{{ playbook_dir }}/../../.secrets/edge/gateway.pub"
+    mode: "0644"
+  delegate_to: localhost
+  become: false
+
+- name: Show how to bring the other end up
+  ansible.builtin.debug:
+    msg: "The gateway listens on UDP {{ wireguard_port }}. Next: make edge-up   (it builds the laptop's end of the tunnel)."

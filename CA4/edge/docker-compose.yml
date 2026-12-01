@@ -1,0 +1,90 @@
+# The EDGE SITE: a laptop running Docker. Two containers:
+#
+#   wg        the laptop's end of the WireGuard tunnel to the cloud site (wireguard/). It owns the tunnel network.
+#   producer  the edge producer (../producer). It makes events, keeps them on disk, and sends them to Kafka in the cloud through the tunnel.
+#
+# The producer has no network of its own: network_mode "service:wg" puts it inside the wg container's network, so everything it sends to the
+# cloud (10.20.0.0/16 and the tunnel range 10.99.1.0/30) goes through the tunnel interface, and nothing else does. That is also why the tunnel
+# can be cut for the failure drill from inside the wg container without touching the producer: the producer keeps running, and keeps its events.
+# (Do not restart the wg container on its own: the producer would lose its network until it is restarted too. "make edge-down" and
+# "make edge-up" start and stop both.)
+#
+# Everything this file needs that is secret or specific to one cloud (the tunnel configuration, the producer settings, the Kafka client
+# certificate) is in ../.secrets/edge/, which Git ignores. "make edge-config" writes it; "make edge-up" starts the containers.
+#
+# The images are built here, on this computer, for this computer's architecture (an M-series Mac is arm64). The cloud site's images are built by
+# GitHub Actions for amd64 and arm64 and published (.github/workflows/ca4-images.yml): the same producer program, the same Dockerfile.
+
+name: ca4-edge
+
+services:
+  wg:
+    build: ./wireguard
+    image: ca4-edge-wg:local
+    container_name: ca4-edge-wg
+
+    # NET_ADMIN lets wg-quick create the tunnel interface, add routes and set the address. Nothing else is added.
+    cap_add:
+      - NET_ADMIN
+
+    volumes:
+      - ../.secrets/edge/wg0.conf:/config/wg0.conf:ro
+
+    # Names, not addresses. The producer, the probe and the REST calls use the two names kafka_name and api_name (infra/config.yml), and the
+    # certificates and Kafka's advertised address carry the same names. THIS is the one place where a name becomes an address: both lead to the
+    # k3s server inside the VPC (reached through the tunnel). "make edge-config" and "make edge-up" give the values to Docker Compose from
+    # infra/config.yml. The producer shares this container's network and its hosts file, so the entries are in force for it too (make edge-up checks it).
+    extra_hosts:
+      - "${KAFKA_NAME:?run make edge-up, it sets KAFKA_NAME}:${CLOUD_SERVER_IP:?run make edge-up, it sets CLOUD_SERVER_IP}"
+      - "${API_NAME:?run make edge-up, it sets API_NAME}:${CLOUD_SERVER_IP:?run make edge-up, it sets CLOUD_SERVER_IP}"
+
+    # Prometheus in the cloud reads the producer's numbers THROUGH the tunnel. This line only lets you look at the same page from this
+    # computer too (http://127.0.0.1:8001/metrics). The port is open on this computer's own address only.
+    ports:
+      - "127.0.0.1:8001:8001"
+
+    networks:
+      - edge
+
+    healthcheck:
+      test: ["CMD", "/healthcheck.sh"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+    restart: unless-stopped
+
+  producer:
+    build: ../producer
+    image: ca4-edge-producer:local
+    container_name: ca4-edge-producer
+
+    network_mode: "service:wg"
+    depends_on:
+      - wg
+
+    # The settings of the run (run name, number of events, rate), the Kafka address and the paths of the certificate files.
+    env_file:
+      - ../.secrets/edge/producer.env
+
+    volumes:
+      # The Kafka client certificate and key (made in the cluster by the bootstrap Job, copied here by "make edge-config") and the CA certificate.
+      - ../.secrets/edge/pki:/etc/pki/kafka-client:ro
+      # The spool: the events that wait for Kafka. A Docker volume, so it survives a restart and a new container.
+      - spool:/data
+
+    # A stop waits for the shipper to finish its batch. Anything not confirmed stays on the disk and is sent after the next start.
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+volumes:
+  spool:
+
+# The edge site's own address range, so the diagram and the firewall talk about a real CIDR. It must not overlap the cloud VPC (10.20.0.0/16)
+# or the tunnel range (10.99.1.0/30): "make verify" checks that. edge_lan_cidr in infra/config.yml is the value.
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: ${EDGE_LAN_CIDR:-10.30.0.0/24}

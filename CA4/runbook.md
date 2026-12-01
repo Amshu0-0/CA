@@ -1,0 +1,125 @@
+# Runbook: what a person does when the connection between the two sites breaks
+
+This page is for the person who looks after the pipeline. The pipeline has two sites. The **cloud site** is a small k3s cluster on AWS (namespace `ca4`): Kafka, the processor, MongoDB, the REST API, and Prometheus, Loki and Grafana. The **edge site** is a laptop with Docker: a producer that makes events and keeps them on its disk until Kafka has confirmed them. One WireGuard tunnel joins the two sites, and everything the edge sends and everything Prometheus reads from the edge goes through it. The person who looks after the pipeline also has a second way into the cloud site, an SSH forward for `kubectl` (the control path), which does not use the tunnel.
+
+When the tunnel breaks, nothing is lost: the producer keeps making events, writes each one to its disk first, and sends them again when the tunnel is back. A person is needed to find out why it broke and to bring it back. This page lists those steps in the order a person does them. A command starts with `make` when the Makefile has a shortcut.
+
+**Status of this page.** It was written from the files, before the first deployment. No step on it has been run on a real cluster yet; section 9 says so again, and the places that need evidence say what file will hold it. Nothing here is claimed as tested that was not.
+
+## 1. Look first: where does it break?
+
+Run `make tunnel-status`. It shows the two edge containers, the age of the last WireGuard handshake, the producer's numbers, and the **probe**: three plain connection tests that tell the tunnel, the cloud site and the internet apart.
+
+| What the probe says | What it means | Go to |
+|---|---|---|
+| `OK` | the tunnel carries traffic and the Kafka door of the cloud site answers | nothing to do; if events still pile up, section 4 |
+| `TUNNEL` | the gateway machine answers outside the tunnel, but nothing passes through the tunnel | section 3 |
+| `CLOUD SITE` | the tunnel works, but the Kafka door does not answer | section 4 (and section 5 if events arrive but are not stored) |
+| `GATEWAY OR INTERNET` | the gateway machine does not answer even outside the tunnel | section 3, steps 4 and 5 (your internet, your address, or the gateway machine) |
+
+The three tests behind the verdict: the gateway's tunnel address (works only when the tunnel carries traffic), the Kafka door `kafka.ca4.internal:30092` through the tunnel (the name leads to the k3s server's address; it works when the tunnel and the cloud site are both fine), and the gateway's public address on the ordinary internet path, outside the tunnel (tells a broken tunnel from a gone gateway).
+
+## 2. What happens in each failure
+
+| Failure | Keeps running | Degraded | Stops, and how it stops | How it comes back |
+|---|---|---|---|---|
+| **Tunnel down** (the drill) | the whole cloud site; the producer: it keeps making events and keeps them on its disk | no new event reaches the cloud; Prometheus cannot read the producer; the REST API cannot be called from the laptop | nothing stops. The producer's sends fail, it waits a pause that grows to at most 15 seconds (with some randomness) and opens a new connection each time | the tunnel returns; the disk is sent oldest first; the cloud stores each event once (a second copy has the same event id and is dropped) |
+| **Gateway machine stopped** | the cloud site, the producer (same as above) | same as above | the tunnel (WireGuard runs on that machine) | start the machine in AWS; its address (an Elastic IP) stays; WireGuard starts at boot and the laptop's keep-alive finds it again by itself |
+| **The laptop's internet address changed** (new Wi-Fi, hotspot) | the producer, on its disk | same as above | the tunnel and SSH: the firewall of the gateway lets in the address that was current at the last `make cluster-up` | `make cluster-up` updates the firewall; the tunnel should find itself again within about 25 seconds (the keep-alive interval) |
+| **Kafka pod down** | the tunnel, the producer (disk), the other pods | events pile up on the edge disk | nothing can be sent or read for a moment; the producer waits and retries | Kubernetes starts a new `kafka-0` with the same disk; the disk empties |
+| **Processor down** | Kafka keeps taking events and confirms them | nothing is stored while it is away | storing; its place in Kafka is saved only after the records are stored | Kubernetes starts a new pod; it reads from where the old one stopped; second copies are dropped |
+| **MongoDB down** | Kafka keeps taking events | nothing is stored; REST API pods report "not ready" | the processor stops after a failed batch and does not move its place in Kafka | `mongo-0` returns with its disk; the processor continues |
+| **REST API down** | the whole pipeline | the count (`/runs`) and `/stats` cannot be asked | only the questions | Kubernetes starts a new pod (2 pods, so one keeps answering) |
+| **Producer container restarted alone** | the spool, on a Docker volume | the run takes longer by the seconds it was away | nothing is lost and nothing is made twice: the run goes on from the sequence number the spool remembers, and what Kafka did not confirm is sent again | automatic (`restart: unless-stopped`) or `make edge-up` |
+| **WireGuard container restarted or stopped alone** | the cloud site | the producer **loses its network** (it lives inside that container's network) | the producer's sending | `make edge-down`, then `make edge-up` (the spool volume is kept) |
+| **The spool is full** (200,000 events, about 2 hours 47 minutes at 20 events per second) | the cloud site | the producer waits instead of making events | the making of new events, on purpose: events on the disk are never dropped to make room | when the tunnel is back the disk empties and the producer goes on |
+| **The k3s server machine stopped** (designed, not run) | the tunnel, the gateway, the producer (disk); the pods on the two worker machines keep running | no new event is stored: Kafka is pinned to this machine, so the Kafka door is closed, and the processor has nothing to read; `kubectl` and every `make` target that talks to the cluster fail (the control plane is on this machine) | the Kafka door and the control plane. The producer's sends fail and it waits and retries, as in the tunnel case | start the machine in AWS (its private address is fixed); k3s starts at boot; Kafka returns with its disk; the edge disk empties |
+| **A worker machine stopped** (designed, not run) | the tunnel, Kafka (it is on the server), the producer (disk), the pods on the other two machines | Kubernetes moves the pods that do not need a disk to another machine after its default wait (5 minutes; not timed here). **MongoDB's disk is on the one machine where `mongo-0` first started**: find it with `kubectl -n ca4 get pod mongo-0 -o wide`. If that is the stopped machine, MongoDB is down until it returns | storing: the processor stops after a failed batch and does not move its place in Kafka; the REST API reports "not ready" | start the machine in AWS; MongoDB returns with its disk; the processor continues and drops any second copy. If the machine is gone for good, MongoDB's data goes with it: there is one copy and no backup in this design |
+| **The laptop asleep or closed** (expected, not tested) | the whole cloud site | no new events while it sleeps, and the alert `EdgeSiteUnreachable` fires (the cloud cannot tell a sleeping laptop from a cut tunnel) | the producer, with the laptop | wake it; Docker restarts the containers when it is running again (`restart: unless-stopped`); the tunnel finds itself again within about 25 seconds; the producer goes on from the sequence number its spool remembers. `make tunnel-status` shows it |
+
+## 3. Tunnel down
+
+This is the section the alert `EdgeSiteUnreachable` points to (Prometheus cannot read the producer through the tunnel for 15 seconds). It is also the failure that `make drill-tunnel` causes on purpose (section 6).
+
+1. **Look.** `make tunnel-status`. Note "tunnel handshake" (it says `NONE` when the tunnel is down), the probe verdict, and "waiting on disk": that number is the events that wait for the tunnel and how old the oldest is. Nothing is lost while it grows.
+2. **Verdict `TUNNEL`: bring the tunnel up.** `make tunnel-up` (it runs `wg-quick up wg0` inside the WireGuard container). Wait 30 seconds and run `make tunnel-status` again: the handshake should be a few seconds old and "connected to Kafka = yes". Never stop or restart the WireGuard container for this (the producer lives in its network); section 8 says what to do if it happened.
+3. **The tunnel is up but nothing passes.** On the gateway: `ssh -i .secrets/ca4-key ubuntu@<the gateway's public address> sudo wg show` (the address: `terraform -chdir=infra/terraform output -raw gateway_public_ip`). A working tunnel shows the laptop as a peer with a recent "latest handshake". If the peer is missing, the laptop's key on the gateway is not the laptop's key now: run `make cluster-up` (it writes the laptop's public key to the gateway again).
+4. **Verdict `GATEWAY OR INTERNET`: is the laptop online?** Open any web page. If it is, ask Terraform for the address the firewall lets in: `terraform -chdir=infra/terraform output admin_cidr_in_use`. If it is not your address any more, run `make cluster-up`; Terraform changes only the firewall rules, and the tunnel and SSH should work again within about 25 seconds (the keep-alive interval).
+5. **Is the gateway machine running?** AWS console, EC2, the instance named `ca4-gateway`. If it is stopped, start it. The Elastic IP stays the same, so the laptop's configuration stays valid, and WireGuard starts at boot.
+6. **After it is back.** `make tunnel-status`: "waiting on disk" falls to 0 and "confirmed by Kafka" rises. The alert clears at the next successful scrape of the producer (within about 10 seconds). Then section 7.
+
+## 4. Kafka not accepting events
+
+This is the section the alert `EdgeBacklogGrowing` points to (more than 500 events wait on the edge disk for 30 seconds while the tunnel is up). It clears by itself when Kafka accepts events again.
+
+1. `make tunnel-status`: with the verdict `CLOUD SITE` the Kafka door does not answer. With `OK` Kafka answers but is slow or refuses the batches.
+2. `make edge-logs` shows why the producer did not get confirmations: the line "Kafka did not confirm a batch: the events stay on the disk and are sent again" carries the reason (a timeout, a TLS error, the broker's answer).
+3. `make status` and `make diagnose` (read-only) say which pod is not ready and why; `kubectl -n ca4 logs kafka-0 -c kafka` is Kafka's own log. Kafka runs as one pod on the k3s server machine (the node port 30092 reaches it only there), so a pod that is not running there means no door.
+4. A TLS error that names `kafka.ca4.internal` or `api.ca4.internal` means the certificate does not carry that name. The setup Job puts both in (`EDGE_ACCESS_NAMES` in `bootstrap/job.yaml`, the same two names as `kafka_name` and `api_name` in `infra/config.yml`); a stack that was set up before the value was written needs `make down` and `make up`.
+5. An error that the producer cannot resolve `kafka.ca4.internal` (or `make edge-up` stopping with "the names do not lead to the server") is not a cloud problem. The two names are hosts entries of the tunnel container, and the producer shares that container's network. Look at what the producer sees with `docker exec ca4-edge-producer cat /etc/hosts`: both names must be there, with the server's private address (`terraform -chdir=infra/terraform output -raw server_private_ip`). If they are missing or show an old address, `make edge-down` and then `make edge-up` writes them again from `infra/config.yml`. If they are in that file and the producer still cannot resolve them, the producer's file is not the tunnel container's file: Docker does not share it the way this folder assumes. That is a defect of this folder, not of the cloud site (README section 8 lists it as untested), and the first deployment is where it shows.
+
+## 5. Events arrive but are not stored
+
+This is the section the alert `CloudNotStoring` points to (the producer's events are confirmed by Kafka, but the processor stores nothing for a minute). The tunnel is not the problem; the cloud site is.
+
+1. `make diagnose`: for each pod that is not ready, its state, its events and the end of its log.
+2. `make logs`: the end of the processor's log. "The batch was not stored" means MongoDB did not accept the records; look at MongoDB first (`kubectl -n ca4 describe pod mongo-0`).
+3. Nothing is lost meanwhile: the processor saves its place in Kafka only after the records are stored, and Kafka keeps the events. When the processor works again it stores what it missed. If a batch was stored twice, the second copy is dropped (counted in `processor_duplicates_total`).
+
+## 6. The failure drill: `make drill-tunnel`
+
+The drill is the failure CA4 asks for, done on purpose and measured. It starts a new run, lets events flow, cuts the tunnel (`wg-quick down wg0` inside the WireGuard container), keeps it down (default 180 seconds), brings it back, and asks the cloud site whether every event arrived exactly once. While it runs, a line every 5 seconds shows the tunnel, the producer's connection to Kafka, how many events were made and confirmed, and how many wait on the edge disk.
+
+```
+make drill-tunnel
+make drill-tunnel DRILL_ARGS="--outage 600"
+```
+
+What a good result shows (the names are the lines of the CHECKS block of its output):
+
+- the tunnel was really cut, and the producer noticed that Kafka was gone;
+- the probe pointed at the tunnel (verdict `TUNNEL`), and the alert `EdgeSiteUnreachable` fired within about 30 seconds;
+- the events made during the outage were all on the edge disk when the tunnel came back, and Kafka confirmed nothing while the tunnel was down;
+- after the restore the producer reconnected, the disk emptied, and the alert cleared;
+- **the cloud site holds every event, exactly once**: `GET /runs/<run>?expected=N` says `complete: true`, `missing_count: 0`.
+
+It saves its output as `evidence/drill-tunnel-<run>.txt` (and `.json`). If it stops half way, it brings the tunnel back up before it ends. Nothing in this section has been run on a real cluster yet; the first run fills the evidence file, and the numbers for the video and the report come from it.
+
+## 7. Prove that it is healthy again
+
+After any fix, in this order:
+
+1. `make tunnel-status`: both containers running, a fresh handshake, probe `OK`, "connected to Kafka = yes", "waiting on disk" 0 (or falling).
+2. `make status`: every pod `Running` and ready, every Job `Completed`.
+3. `make smoke`: one tagged event goes from the edge, through the tunnel, Kafka, the processor and MongoDB, and comes back from the REST API (also through the tunnel).
+4. `make rest-demo`: the documented REST endpoint and the count of the current run (`complete: true` when the run has ended and the disk is empty).
+5. `make tunnel-proof`: the tunnel carries traffic, TLS and the REST API work through it, and nothing else reaches the cloud site from outside.
+
+## 8. Manual steps
+
+| What you want | Command |
+|---|---|
+| cut the tunnel by hand (the drill, by hand) | `make tunnel-down` |
+| bring it back | `make tunnel-up` |
+| start a new run of events | `make edge-run RUN=name TOTAL=6000 RATE=20` |
+| follow the producer's log | `make edge-logs` |
+| the producer's numbers on this computer | `http://127.0.0.1:8001/metrics` (events made, confirmed, on disk) |
+| stop the edge site and keep the events on disk | `make edge-down` |
+| stop the edge site and delete the events on disk too | `make edge-down EDGE_DOWN_ARGS=--wipe` |
+| start the edge site again (after a restart of the laptop, or of Docker) | `make edge-up` (the run continues; the spool volume is kept) |
+| the WireGuard container was restarted alone, and the producer has no network | `make edge-down`, then `make edge-up` |
+| open or close the SSH forward for `kubectl` | `make admin-up`, `make admin-down` |
+| the whole thing away, with a scan of AWS for leftovers | `make destroy` |
+
+## 9. What was not tested
+
+- **Everything on a real cloud site.** The files were checked against each other (`make verify`), the programs were tested with made-up parts (`make test`), and the compose file and the playbook syntax were checked. Terraform, Ansible, Docker, WireGuard, Kafka and Kubernetes did not run for this page. Section 6 is the first real test.
+- **Which WireGuard the laptop uses.** The tunnel container uses the kernel's WireGuard when Docker Desktop's kernel has it, and otherwise the program `wireguard-go` (its log line says "kernel" or "userspace"). Neither was run; if `make edge-up` stops with "no WireGuard handshake in 60 seconds", `docker logs ca4-edge-wg` says why.
+- **A machine of the cluster failing, and the gateway machine failing.** The gateway failure is a drill of its own (stop the instance, watch the edge keep its events, start it again); it was designed, not run. The same is true of the three rows added to section 2 (the server machine, a worker machine, the laptop asleep): they say what should happen, from how the parts are built, and none was run.
+- **Docker sharing the tunnel container's hosts file with the producer.** This is how the names `kafka.ca4.internal` and `api.ca4.internal` reach the producer. `make edge-up` checks it straight away and stops with a message if it does not hold (section 4, step 5).
+- **Why this design and not another** (an overlay network, or the edge writing to S3), what happens with a second edge, and the cost of data that crosses the boundary: [`design.md`](design.md). It is reasoning plus a few measured numbers, not tests.
+- **The laptop's address changing** during a run, and the laptop sleeping during a run.
+- **A full spool** on a real disk (the unit tests fill a small spool; nobody waited 2 hours 47 minutes).
+- **Two failures at once**, for example the tunnel down while a pod restarts.
+- **Rotating a WireGuard key** or a certificate. The laptop's private key never leaves the laptop and the gateway's never leaves the gateway; replacing either needs the other side's configuration to change, which was not tried.
+- **Monitoring from outside the cloud.** Prometheus runs in the cloud site, so when the whole cloud site is gone no alert fires; the probe (`make tunnel-status`) on the laptop is the outside view. A watcher in another cloud was considered and left out.

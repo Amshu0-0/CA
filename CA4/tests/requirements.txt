@@ -1,0 +1,8 @@
+# What "make test" and "make verify" need (pip install -r tests/requirements.txt). The versions of the application libraries are the ones of the images.
+pytest>=8
+PyYAML>=6
+mongomock>=4.1
+pymongo==4.18.2
+kafka-python==3.0.11
+prometheus-client==0.26.0
+cryptography==50.0.1

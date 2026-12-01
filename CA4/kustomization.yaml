@@ -1,0 +1,25 @@
+# One entry point for the whole stack:   kubectl apply -k .        (and   kubectl delete -k .   to remove it)
+# Kustomize is built into kubectl. It reads this list, collects all the manifests, and applies them together.
+# Nothing else is needed: the passwords and certificates are made inside the cluster by the Job in bootstrap/ (no script, no Secret on
+# anybody's computer).
+# CA4: this is the CLOUD SITE. There is no producer in the list: the producer runs at the edge site (edge/docker-compose.yml, a laptop) and
+# reaches Kafka through the WireGuard tunnel. (producer/smoke/job-smoke.yaml is a one-event Job that "make smoke" creates; it is not in this list.)
+# The monitoring (Prometheus, Grafana, Loki, Alloy and the two exporters) is the folder observability/, with its own network rules in
+# policies/observability.yaml. Prometheus reads the edge producer through the tunnel.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - policies/networkpolicies.yaml
+  - policies/observability.yaml
+  - config/pipeline-config.yaml
+  - rbac/serviceaccounts.yaml
+  - rbac/roles.yaml
+  - rbac/bootstrap.yaml
+  - bootstrap/job.yaml
+  - db/mongo.yaml
+  - kafka/kafka.yaml
+  - processor/processor.yaml
+  - processor/hpa.yaml
+  - restapi/restapi.yaml
+  - observability

@@ -1,0 +1,16 @@
+# Managed by Ansible (infra/ansible/roles/wg_gateway). Edits made here are overwritten on the next run.
+# The cloud end of the tunnel to the edge site. This machine is a router: wg0 on one side, the VPC network on the other.
+[Interface]
+Address = {{ tunnel_gateway_ip }}/30
+ListenPort = {{ wireguard_port }}
+MTU = {{ wireguard_mtu }}
+PrivateKey = {{ wg_gateway_private_key }}
+# Forward only between the tunnel and the VPC, and shrink the TCP segment size to what fits through the tunnel
+# (the VPC uses jumbo packets, the tunnel does not). "|| true" keeps a missing firewall module from stopping the tunnel.
+PostUp = iptables -A FORWARD -i %i -j ACCEPT || true; iptables -A FORWARD -o %i -j ACCEPT || true; iptables -t mangle -A FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || true
+PostDown = iptables -D FORWARD -i %i -j ACCEPT || true; iptables -D FORWARD -o %i -j ACCEPT || true; iptables -t mangle -D FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || true
+
+# The edge site (the laptop). It has no fixed address, so there is no Endpoint line: the gateway learns where it is from its packets.
+[Peer]
+PublicKey = {{ wg_gateway_edge_public_key }}
+AllowedIPs = {{ tunnel_edge_ip }}/32

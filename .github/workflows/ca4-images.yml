@@ -1,0 +1,81 @@
+# Builds the three CA4 application images and pushes them to the GitHub Container Registry (ghcr.io).
+#
+# Why this exists: the cloud site's images are built on GitHub's servers, so no Docker installation is needed to deploy the cloud site.
+# It builds for both amd64 (the AWS nodes) and arm64 (Apple Silicon Macs, the edge laptop), so the same tag runs on either site: this is the
+# "multi-arch images" part of the CA4 deployment requirement. The edge laptop normally builds the producer image itself from the same Dockerfile
+# (edge/docker-compose.yml); the published image is the same program and can be used instead.
+# It uses the temporary token GitHub gives every workflow run, so no registry password is stored anywhere.
+#
+# The processor image also carries processor/bootstrap.py (the program of the setup Job that makes the passwords and certificates) and
+# processor/store.py (how a batch is stored, and how a second copy of a flow is recognised), so a change to either builds a new processor image.
+# The REST API image carries restapi/runs.py (the exact count of a run). The producer image carries the spool, the shipper, the probe and the REST call.
+#
+# After the FIRST run, make each of the three packages public once (GitHub: your profile, Packages, the package, Package settings, Change visibility),
+# so that the cluster can pull them without a password.
+name: CA4 images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "CA4/producer/Dockerfile"
+      - "CA4/producer/requirements.txt"
+      - "CA4/producer/*.py"
+      - "CA4/producer/*.csv"
+      - "CA4/processor/Dockerfile"
+      - "CA4/processor/requirements.txt"
+      - "CA4/processor/*.py"
+      - "CA4/restapi/Dockerfile"
+      - "CA4/restapi/requirements.txt"
+      - "CA4/restapi/*.py"
+      - "CA4/VERSION"
+      - ".github/workflows/ca4-images.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [producer, processor, restapi]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # The registry requires a lowercase name. The version comes from CA4/VERSION, so it is changed in one place.
+      - name: Work out the image name and version
+        id: meta
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          version="$(tr -d '[:space:]' < CA4/VERSION)"
+          echo "image=ghcr.io/${owner}/ca4-${{ matrix.component }}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU (lets the amd64 runner build the arm64 image)
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to the GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.component }}
+        uses: docker/build-push-action@v6
+        with:
+          context: CA4/${{ matrix.component }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}

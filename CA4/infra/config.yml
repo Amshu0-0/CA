@@ -1,0 +1,86 @@
+# Settings for the CA4 stack: the cloud site (AWS) and what connects it to the edge site (the laptop).
+# This is the one place these values are written down: Terraform reads this file (the AWS resources), Ansible reads it
+# (k3s and the WireGuard gateway), the edge scripts read it (the tunnel and the Docker network), and "make verify" checks it.
+# Nothing here is a secret. Keys and credentials live in .secrets/ and are never committed.
+#
+# Change a value here, then run "make cluster-up". It is safe to run again.
+
+# Naming and tagging. Every AWS resource gets the tag Project=<project_tag>.
+# The cleanup scan searches for that tag after "make cluster-down".
+project_tag: CS5287-CA4
+name_prefix: ca4
+
+# Where in AWS. An empty availability_zone means: the first available zone in the region.
+region: us-east-2
+availability_zone: ""
+
+# The private network that Terraform creates and destroys for the cloud site.
+# It must not overlap k3s's own pod range (10.42.0.0/16) or service range (10.43.0.0/16), the tunnel range below, or the edge network below
+# ("make verify" checks the ranges of this file). The network of the laptop itself (home, campus) does not matter: everything that uses the
+# tunnel starts inside the edge containers, behind Docker's own network, and everything else reaches the cloud site by its public addresses.
+vpc_cidr: 10.20.0.0/16
+subnet_cidr: 10.20.1.0/24
+
+# Fixed addresses inside subnet_cidr, so no address changes from one run to the next. The edge site uses them: the Kafka
+# certificate names the server address, and the tunnel routes the whole VPC. AWS keeps .1 to .3 for itself.
+#   gateway   subnet_cidr host 5      (10.20.1.5)
+#   server    subnet_cidr host 10     (10.20.1.10)    the Kafka and REST node ports are used on this machine
+#   agents    subnet_cidr host 11, 12 ...
+gateway_host_number: 5
+server_host_number: 10
+agent_first_host_number: 11
+
+# The machines: one k3s server (the control plane) plus agent_count workers, so 3 nodes in total.
+# t3.medium has 2 vCPU and 4 GiB of memory, enough for Kafka, MongoDB, the processor and the REST API.
+instance_type: t3.medium
+root_volume_gb: 30
+agent_count: 2
+ssh_user: ubuntu
+
+# The gateway: a small separate machine where the WireGuard tunnel ends. It only forwards packets, so the smallest size is enough.
+gateway_instance_type: t3.micro
+gateway_root_volume_gb: 12
+
+# An empty ami_id means: the newest Ubuntu 24.04 LTS image from Canonical.
+# Set an ami-... id here to pin the exact image.
+ami_id: ""
+
+# Who may connect from the internet: SSH to the machines and the WireGuard port of the gateway. "auto" means the public IP address of
+# the computer running this code, looked up on every run, so nobody edits an address by hand. Or give a fixed range such as 203.0.113.7/32.
+# The laptop is that computer: after a change of network (new Wi-Fi, a hotspot) run "make cluster-up" again to let the new address in.
+admin_cidr: auto
+
+# The WireGuard tunnel between the edge site and the cloud site. Two addresses in a /30: the gateway is .1 and the laptop is .2.
+# wireguard_mtu is lower than the usual 1420 so that a packet fits through the extra headers of the laptop's Docker network.
+wireguard_port: 51820
+tunnel_cidr: 10.99.1.0/30
+tunnel_gateway_ip: 10.99.1.1
+tunnel_edge_ip: 10.99.1.2
+wireguard_mtu: 1380
+
+# The Docker network of the edge site (edge/docker-compose.yml). Nothing else is routed from it: the producer shares the tunnel container's
+# network, so its traffic enters the tunnel with the tunnel address above.
+edge_lan_cidr: 10.30.0.0/24
+
+# The two node ports that the edge site uses, both reachable only through the tunnel (the security group lets in only tunnel_cidr).
+# rest_node_port must equal nodePort in restapi/restapi.yaml, and kafka_external_port must equal nodePort of the Service
+# kafka-external in kafka/kafka.yaml ("make verify" checks that they match).
+rest_node_port: 30080
+kafka_external_port: 30092
+
+# Names, not addresses. Kafka tells the edge site to connect to kafka_name, the certificates carry both names, and the producer, the probe and the
+# REST calls at the edge use them. A name becomes an address in exactly one place: the hosts entries that docker compose gives the tunnel container
+# (edge/docker-compose.yml), made from the server address above. If that address ever changes, only this one mapping changes: no image, no
+# Kubernetes manifest and no certificate does. (".internal" is the name ending that is kept free for private networks.)
+kafka_name: kafka.ca4.internal
+api_name: api.ca4.internal
+
+# kubectl on the administrator's computer reaches the Kubernetes API through an SSH forward (the API port is not open to the internet):
+# https://127.0.0.1:<admin_forward_port> on this computer is port 6443 of the server. "make up" opens the forward by itself.
+admin_forward_port: 16443
+
+# Kubernetes (k3s). The installer script is pinned to this release and to this checksum, so a changed
+# or tampered script stops the run. To upgrade: change k3s_version, then replace the checksum with
+#   curl -sL https://raw.githubusercontent.com/k3s-io/k3s/<version>/install.sh | sha256sum
+k3s_version: v1.37.1+k3s1
+k3s_installer_sha256: ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b

@@ -1,0 +1,236 @@
+# Prometheus: collects the numbers (metrics) of the whole pipeline and keeps them for a day.
+#
+# Every 5 seconds it asks each program for its numbers ("scraping" /metrics) and stores them with the time. Grafana draws them.
+# Where the targets come from:
+#   producer                       CA4: the producer runs at the EDGE SITE (a laptop), outside the cluster. Prometheus reads it through the
+#                                  WireGuard tunnel at 10.99.1.2:8001 (tunnel_edge_ip in infra/config.yml). The job keeps the name "producer",
+#                                  so the dashboard queries that say job="producer" work unchanged. When the tunnel is down this target
+#                                  is down, which is the signal that the alert EdgeSiteUnreachable (below) fires on.
+#   processor, restapi             Prometheus asks the cluster DNS for the headless Services in metrics-services.yaml; the answer is
+#                                  the address of every pod, so a pod that the autoscaler adds is found within seconds, and a pod
+#                                  that is deleted is gone from the list. (No Kubernetes API right is needed for this.)
+#   kafka-exporter, mongodb-exporter  one pod each, found by the Service name. They turn what Kafka and MongoDB know about themselves
+#                                  (how far behind the processor is, how many inserts) into numbers.
+#   prometheus                     itself
+#
+# The data lives in an emptyDir: it survives a restart of the container but not the deletion of the pod. That is a deliberate trade-off
+# (see the README): the evidence of a test is exported to a file in the repository right after the test.
+#
+# Alert rules (alerts.yml, in the same ConfigMap) are evaluated by Prometheus itself. There is no Alertmanager (no e-mail, no pager): a firing
+# alert is visible in the Prometheus page /alerts, as the series ALERTS in Grafana, and in the Grafana dashboard. The runbook says what to do.
+#
+# The pod carries the label component=observer, the role that processor-ingress lets read the processor's port 8000. What else Prometheus
+# may reach is listed in policies/observability.yaml, and nothing may reach Prometheus except Grafana.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prometheus
+  namespace: ca4
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/part-of: ca4-pipeline
+  annotations:
+    description: "Identity of the Prometheus pod. Its Kubernetes API token is not mounted, because Prometheus finds its targets through DNS and never calls the Kubernetes API"
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: ca4
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/component: config
+    app.kubernetes.io/part-of: ca4-pipeline
+  annotations:
+    description: "The Prometheus configuration: what to read, from where, how often. Holds no secret"
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 5s
+      scrape_timeout: 4s
+      evaluation_interval: 5s
+
+    rule_files:
+      - /etc/prometheus/alerts.yml
+
+    scrape_configs:
+      # The edge site's producer, through the WireGuard tunnel. 10.99.1.2 must equal tunnel_edge_ip in infra/config.yml ("make verify" checks it).
+      - job_name: producer
+        static_configs:
+          - targets: ["10.99.1.2:8001"]
+            labels:
+              site: edge
+
+      - job_name: processor
+        dns_sd_configs:
+          - names: ["processor-metrics.ca4.svc.cluster.local"]
+            type: A
+            port: 8000
+            refresh_interval: 5s
+
+      - job_name: restapi
+        dns_sd_configs:
+          - names: ["restapi-metrics.ca4.svc.cluster.local"]
+            type: A
+            port: 9102
+            refresh_interval: 5s
+
+      # The consumer lag: for every partition, how many messages are in Kafka that the group has not read yet. The assignment calls the
+      # label "group"; kafka-exporter calls it "consumergroup", so the label is copied under the second name (both exist).
+      - job_name: kafka-exporter
+        static_configs:
+          - targets: ["kafka-exporter:9308"]
+        metric_relabel_configs:
+          - source_labels: [consumergroup]
+            regex: (.+)
+            target_label: group
+            replacement: $1
+
+      - job_name: mongodb-exporter
+        static_configs:
+          - targets: ["mongodb-exporter:9216"]
+
+      - job_name: prometheus
+        static_configs:
+          - targets: ["localhost:9090"]
+
+  alerts.yml: |
+    groups:
+      - name: ca4-edge-site
+        rules:
+          # The tunnel, the laptop or the producer is gone: Prometheus cannot read the producer's numbers. "for: 15s" is three scrapes in a row.
+          - alert: EdgeSiteUnreachable
+            expr: up{job="producer"} == 0
+            for: 15s
+            labels:
+              severity: critical
+            annotations:
+              summary: "The edge site cannot be reached through the WireGuard tunnel"
+              action: "Runbook: runbook.md, section 3 (Tunnel down). The edge keeps its events on disk, nothing is lost. Run: make tunnel-status"
+
+          # The edge is reachable but its events are piling up on disk: Kafka is not accepting them (or is slow).
+          - alert: EdgeBacklogGrowing
+            expr: producer_spool_events{job="producer"} > 500
+            for: 30s
+            labels:
+              severity: warning
+            annotations:
+              summary: "More than 500 events wait on the edge disk for Kafka to confirm them"
+              action: "Runbook: runbook.md, section 4 (Kafka not accepting events). It clears by itself when Kafka accepts events again."
+
+      - name: ca4-cloud-site
+        rules:
+          # Events are leaving the edge, but the cloud is not storing them: the processor, Kafka or MongoDB is the problem, not the tunnel.
+          - alert: CloudNotStoring
+            expr: rate(producer_messages_sent_total{job="producer"}[1m]) > 1 and on() rate(processor_messages_total[1m]) == 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "The edge sends events and Kafka confirms them, but nothing is stored in MongoDB"
+              action: "Runbook: runbook.md, section 5 (Events arrive but are not stored). Run: make diagnose"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: ca4
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/component: observer
+    app.kubernetes.io/part-of: ca4-pipeline
+  annotations:
+    description: "Prometheus v2.55.1: reads the numbers of every pipeline pod every 5 seconds and keeps them for 24 hours (in an emptyDir). Only Grafana may query it"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: prometheus
+        app.kubernetes.io/component: observer
+        app.kubernetes.io/part-of: ca4-pipeline
+    spec:
+      serviceAccountName: prometheus
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v2.55.1
+          imagePullPolicy: IfNotPresent
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=24h
+            - --web.listen-address=:9090
+          ports:
+            - name: http
+              containerPort: 9090
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+              readOnly: true
+            - name: data
+              mountPath: /prometheus
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+      volumes:
+        - name: config
+          configMap:
+            name: prometheus-config
+        - name: data
+          emptyDir:
+            sizeLimit: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: ca4
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/component: observer
+    app.kubernetes.io/part-of: ca4-pipeline
+  annotations:
+    description: "Address of Prometheus inside the cluster (prometheus:9090). Only Grafana may call it. Look at it from your computer with kubectl port-forward"
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: prometheus
+  ports:
+    - name: http
+      port: 9090
+      targetPort: http
