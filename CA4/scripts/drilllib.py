@@ -100,6 +100,18 @@ def describe(s, note=""):
 
 # ---------------------------------------------------------------- the judgement (pure: no I/O)
 
+def confirmed_early(marks):
+    """How many events Kafka confirmed between the last look before the cut and the look 15 s after it (0 when the numbers could not be read).
+    The tunnel goes down a moment after the last look (a docker exec takes a second or two), so some events are made, sent and confirmed in that gap:
+    they left the disk because they were stored in the cloud, not because they were lost."""
+    before, settled = marks.get("before_cut"), marks.get("settled")
+
+    if before and settled and before["confirmed"] is not None and settled["confirmed"] is not None:
+        return max(0, settled["confirmed"] - before["confirmed"])
+
+    return 0
+
+
 def judge(plan, marks, report, second_copies):
     """The checks of the drill, as a list of (name, ok, detail). ok is True, False, or None (could not be asked: counted as neither)."""
     before, settled, at_restore = marks.get("before_cut"), marks.get("settled"), marks.get("at_restore")
@@ -124,10 +136,12 @@ def judge(plan, marks, report, second_copies):
 
     if before and at_restore and before["created"] is not None and at_restore["created"] is not None and at_restore["spool"] is not None:
         made_during = at_restore["created"] - before["created"]
+        early = confirmed_early(marks)
         slack = math.ceil(plan.rate * 5) + 1
-        kept = at_restore["spool"] >= made_during - slack
+        kept = at_restore["spool"] >= made_during - early - slack
+        explained = f"; {early:.0f} of them were confirmed by Kafka just before the cut took effect" if early > 0 else ""
         checks.append(("Events made during the outage were kept on the edge disk", kept,
-                       f"{made_during:.0f} events were made while the tunnel was down; {at_restore['spool']:.0f} waited on the disk when it came back"))
+                       f"{made_during:.0f} events were made between the last look before the cut and the restore{explained}; {at_restore['spool']:.0f} waited on the disk when it came back"))
     else:
         checks.append(("Events made during the outage were kept on the edge disk", None, "the producer's numbers could not be read"))
 
@@ -156,9 +170,13 @@ def judge(plan, marks, report, second_copies):
                   + (f", {report.get('unexpected_count')} unexpected" if report.get("unexpected_count") else ""))
         checks.append((COUNT_CHECK, report.get("complete") is True, detail))
 
-    if second_copies is not None:
+    if second_copies is not None and second_copies > 0:
         checks.append(("A second copy of an event was recognised and dropped, never stored twice", True,
                        f"the processor dropped {second_copies:.0f} second copies (events sent again because a confirmation was lost)"))
+    elif second_copies is not None:
+        # Nothing was sent twice, so this run did not use the rule that drops a second copy. It says so instead of claiming the rule was shown.
+        checks.append(("No second copy arrived, so none had to be dropped", True,
+                       "the processor dropped 0 second copies, so this run did not use the rule that drops them; the unit tests cover that rule"))
 
     return checks
 
@@ -362,7 +380,16 @@ def summarise(plan, marks, report, second_copies, checks, ok, say):
         say("  the probe said              " + marks["probe"]["sentence"])
 
     if before and at_restore and before["created"] is not None and at_restore["created"] is not None:
-        say(f"  events made meanwhile       {at_restore['created'] - before['created']:.0f}  (all kept on the edge disk; at the end of the outage {number(at_restore['spool'])} waited there, the oldest for {number(at_restore['oldest'])} s)")
+        # Events that Kafka confirmed between the last look before the cut and the moment the tunnel went down left the disk: they were not kept
+        # there, and they are not in the number that waited. Say so, so that the two numbers on this line can be explained.
+        made = at_restore["created"] - before["created"]
+        early = confirmed_early(marks)
+
+        if early > 0:
+            say(f"  events made meanwhile       {made:.0f}  ({early:.0f} of them were confirmed by Kafka just before the cut took effect; at the end of the outage "
+                f"{number(at_restore['spool'])} waited on the edge disk, the oldest for {number(at_restore['oldest'])} s)")
+        else:
+            say(f"  events made meanwhile       {made:.0f}  (all kept on the edge disk; at the end of the outage {number(at_restore['spool'])} waited there, the oldest for {number(at_restore['oldest'])} s)")
 
     if marks.get("reconnected") is not None:
         say(f"  after the restore           handshake after {number(marks.get('handshake'))} s, Kafka connection after {marks['reconnected']:.0f} s"

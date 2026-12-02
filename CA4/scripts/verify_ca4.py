@@ -103,13 +103,16 @@ def main():
     cloud_hosts = [str(subnet[int(cfg["gateway_host_number"])]), server_ip] + [str(subnet[int(cfg["agent_first_host_number"]) + i]) for i in range(int(cfg["agent_count"]))]
     pattern = re.compile(r"(?<![0-9.])(" + "|".join(re.escape(a) for a in cloud_hosts) + r")(?![0-9])")
     skipped = {"infra/config.yml", "scripts/verify_ca4.py", "README.md", "runbook.md", "design.md"}         # the plan itself and the documents about it
+    # What Terraform and Ansible write while they run. They hold the addresses by design (the state of the cloud site, the list of its machines), they are
+    # not part of the project, and Git ignores them (.gitignore). The state and its backup stay on the laptop after "make destroy".
+    written_by_the_tools = ("infra/terraform/terraform.tfstate", "infra/ansible/inventory.ini", "infra/ansible/known_hosts")
     where = []
 
     for path in ROOT.rglob("*"):
         parts = set(path.relative_to(ROOT).parts)
         relative = str(path.relative_to(ROOT))
 
-        if not path.is_file() or parts & {".secrets", ".git", "__pycache__", "tests", ".terraform", "evidence", "node_modules", ".pytest_cache", ".ruff_cache"} or relative in skipped or path.suffix in (".csv", ".png", ".zip", ".pdf"):
+        if not path.is_file() or parts & {".secrets", ".git", "__pycache__", "tests", ".terraform", "evidence", "node_modules", ".pytest_cache", ".ruff_cache"} or relative in skipped or relative.startswith(written_by_the_tools) or path.suffix in (".csv", ".png", ".zip", ".pdf"):
             continue
 
         try:

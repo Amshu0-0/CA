@@ -1,6 +1,6 @@
 # Terraform and provider versions, pinned so every computer builds the same thing.
-# "~> 6.0" means any 6.x release but never 7.0. After the first "terraform init", commit the generated
-# .terraform.lock.hcl file: it records the exact provider builds that were used.
+# "~> 6.0" means any 6.x release but never 7.0. The file .terraform.lock.hcl (committed next to this one) records the exact
+# provider builds that were used; "terraform init" reads it, and only "terraform init -upgrade" changes it.
 terraform {
   required_version = ">= 1.6.0"
 

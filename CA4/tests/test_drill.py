@@ -201,6 +201,31 @@ def test_second_copies_that_the_processor_dropped_are_counted_and_do_not_fail_th
     assert any("dropped 7 second copies" in c["detail"] for c in result["checks"])
 
 
+def test_a_run_with_second_copies_names_the_check_after_the_rule_that_dropped_them():
+    site, plan, result, lines = drill(FakeSite(copies_after_restore=7))
+    v = verdicts(result)
+    assert v["A second copy of an event was recognised and dropped, never stored twice"] is True
+    assert "No second copy arrived, so none had to be dropped" not in v
+
+
+def test_a_run_without_any_second_copy_says_so_instead_of_claiming_the_rule_was_shown():
+    site, plan, result, lines = drill(FakeSite(copies_after_restore=0))
+    v = verdicts(result)
+    assert result["second_copies"] == 0 and result["passed"] is True
+    assert v["No second copy arrived, so none had to be dropped"] is True
+    assert "A second copy of an event was recognised and dropped, never stored twice" not in v
+    detail = [c["detail"] for c in result["checks"] if c["name"].startswith("No second copy")][0]
+    assert "dropped 0 second copies" in detail and "did not use the rule" in detail
+
+
+def test_when_the_second_copies_could_not_be_counted_there_is_no_check_about_them():
+    site = FakeSite()
+    site.duplicates = lambda: None
+    site, plan, result, lines = drill(site)
+    assert result["second_copies"] is None and result["passed"] is True
+    assert not any("second copy" in c["name"].lower() for c in result["checks"])
+
+
 def test_a_slow_cloud_gets_time_to_store_the_last_events_before_the_count():
     site, plan, result, lines = drill(FakeSite(ship_rate=60), outage=60)
     assert result["passed"] is True and result["report"]["stored"] == plan.total
@@ -389,6 +414,101 @@ def test_the_result_line_is_the_last_line_and_the_summary_has_the_numbers_for_th
     text = "\n".join(lines)
     assert lines[-1].startswith("RESULT: PASS") and "WHAT HAPPENED" in text and "CHECKS" in text
     assert "the cloud site holds" in text and f"{plan.total} of {plan.total}" in text
+
+
+def meanwhile_line(before_confirmed=430, settled_confirmed=482, with_settled=True):
+    """The line 'events made meanwhile' of the summary, for numbers like those of a real drill: 433 events made at the last look, 4138 at the restore,
+    3653 still on the disk at the restore."""
+    marks = {
+        "outage_seconds": 183,
+        "before_cut": {"created": 433, "confirmed": before_confirmed, "spool": 3, "oldest": 0},
+        "at_restore": {"created": 4138, "confirmed": settled_confirmed, "spool": 3653, "oldest": 183},
+        "reconnected": 11, "handshake": 11, "drained": 57, "final": {"created": 5200},
+    }
+
+    if with_settled:
+        marks["settled"] = {"created": 900, "confirmed": settled_confirmed, "spool": 400, "oldest": 15}
+
+    lines = []
+    drilllib.summarise(drilllib.Plan(run_id="x"), marks, {"stored": 5200, "expected": 5200, "missing_count": 0}, 0, [], True, lambda text="": lines.append(text))
+
+    return [line for line in lines if "events made meanwhile" in line][0]
+
+
+def test_the_summary_says_how_many_events_were_confirmed_just_before_the_cut_took_effect():
+    line = meanwhile_line(before_confirmed=430, settled_confirmed=482)
+    assert " 3705 " in line
+    assert "52 of them were confirmed by Kafka just before the cut took effect" in line
+    assert "3653 waited on the edge disk, the oldest for 183 s" in line
+    assert "all kept" not in line
+
+
+def test_the_summary_says_all_kept_only_when_nothing_was_confirmed_after_the_last_look():
+    line = meanwhile_line(before_confirmed=430, settled_confirmed=430)
+    assert " 3705 " in line and "all kept on the edge disk" in line and "3653 waited there" in line
+    assert "confirmed by Kafka just before" not in line
+
+
+def test_the_summary_still_prints_when_the_look_after_the_cut_is_missing():
+    line = meanwhile_line(with_settled=False)
+    assert " 3705 " in line and "3653 waited" in line
+
+
+def test_events_confirmed_between_the_last_look_and_the_cut_show_up_in_a_whole_drill():
+    site = FakeSite()
+    original_cut = site.cut
+
+    def cut_a_moment_later():
+        site.created += 10          # ten more events were made and confirmed in the moments between the last look and the cut
+        site.confirmed += 10
+        original_cut()
+
+    site.cut = cut_a_moment_later
+    site, plan, result, lines = drill(site, outage=60)
+    line = [line for line in lines if "events made meanwhile" in line][0]
+    assert "10 of them were confirmed by Kafka just before the cut took effect" in line
+    assert result["passed"] is True and result["report"]["stored"] == plan.total
+    detail = [c["detail"] for c in result["checks"] if c["name"].startswith("Events made during the outage")][0]
+    assert "10 of them were confirmed by Kafka just before the cut took effect" in detail and "between the last look before the cut and the restore" in detail
+
+
+def test_a_slow_cut_does_not_fail_the_check_that_events_were_kept_on_the_disk():
+    """Events that Kafka confirmed before the tunnel went down are in the cloud, not lost. A cut that takes 8 seconds (a busy computer) lets 160 events
+    through at 20 per second; that is more than the 5 seconds of margin of the check, and the drill must still pass."""
+    site = FakeSite()
+    original_cut = site.cut
+
+    def a_cut_that_takes_eight_seconds():
+        site.created += 160
+        site.confirmed += 160
+        original_cut()
+
+    site.cut = a_cut_that_takes_eight_seconds
+    site, plan, result, lines = drill(site, outage=60)
+    assert verdicts(result)["Events made during the outage were kept on the edge disk"] is True
+    assert result["passed"] is True and result["report"]["stored"] == plan.total
+
+
+def test_events_lost_from_the_disk_are_still_caught_when_some_were_confirmed_before_the_cut():
+    site = FakeSite()
+    original_cut, original_step = site.cut, site.step
+
+    def cut_a_moment_later():
+        site.created += 52
+        site.confirmed += 52
+        original_cut()
+
+    def step_that_loses_events():
+        original_step()
+
+        if not site.tunnel and site.down_for == 30:
+            site.spool -= 300               # 300 events vanish from the disk (more than the margin of the check)
+            site.lose = 300
+
+    site.cut, site.step = cut_a_moment_later, step_that_loses_events
+    site, plan, result, lines = drill(site, outage=60, verify_timeout=6)
+    assert verdicts(result)["Events made during the outage were kept on the edge disk"] is False
+    assert result["passed"] is False
 
 
 # ---- the real site: the glue to Docker, Prometheus and the REST API

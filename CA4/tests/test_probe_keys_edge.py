@@ -1,4 +1,5 @@
 import base64
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -150,3 +151,36 @@ def test_make_verify_passes():
     done = subprocess.run([sys.executable, str(ROOT / "scripts" / "verify_ca4.py")], capture_output=True, text=True)
     assert done.returncode == 0, done.stdout[-1500:]
     assert "RESULT: PASS" in done.stdout
+
+
+NAMES_CHECK = "are written only in infra/config.yml and the documents"
+
+
+def names_check_in_a_copy(tmp_path, extra_files):
+    """Runs the verifier on a copy of this folder with extra files added (relative path -> text) and returns the line of the check
+    'no address of the cloud machines outside infra/config.yml and the documents'."""
+    copy = tmp_path / "CA4"
+    shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".ruff_cache", ".secrets", ".terraform"))
+
+    for relative, text in extra_files.items():
+        (copy / relative).parent.mkdir(parents=True, exist_ok=True)
+        (copy / relative).write_text(text)
+
+    done = subprocess.run([sys.executable, str(copy / "scripts" / "verify_ca4.py")], capture_output=True, text=True)
+
+    return [line for line in done.stdout.splitlines() if NAMES_CHECK in line][0]
+
+
+def test_the_files_that_terraform_and_ansible_write_do_not_fail_the_check_for_addresses(tmp_path):
+    """After make cluster-up and again after make destroy, the state of Terraform (and its backup) and the Ansible inventory name the machines'
+    addresses. That is their job, Git ignores them, and the check must not trip over them."""
+    written = {"infra/terraform/terraform.tfstate": '{"private_ip": "10.20.1.10"}\n',
+               "infra/terraform/terraform.tfstate.backup": '{"private_ip": "10.20.1.5", "other": "10.20.1.11", "agent": "10.20.1.12"}\n',
+               "infra/ansible/inventory.ini": "ca4-server ansible_host=203.0.113.7 node_ip=10.20.1.10\n",
+               "infra/ansible/known_hosts": "10.20.1.10 ssh-ed25519 AAAA\n"}
+    assert names_check_in_a_copy(tmp_path, written).lstrip().startswith("ok")
+
+
+def test_an_address_in_a_file_of_the_project_still_fails_the_check_for_addresses(tmp_path):
+    line = names_check_in_a_copy(tmp_path, {"producer/leak.py": 'KAFKA = "10.20.1.10:30092"\n'})
+    assert line.lstrip().startswith("FAIL") and "producer/leak.py:1" in line
