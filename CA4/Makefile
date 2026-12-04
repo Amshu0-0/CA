@@ -1,6 +1,6 @@
 # CA4: a cloud site on AWS (Kubernetes with the whole pipeline) and an edge site on this laptop (Docker), joined by one WireGuard tunnel.
 #
-#   make deploy        the whole thing, from a clean clone, with one command: cloud site, stack, edge site, proof (about 20 minutes)
+#   make deploy        the whole thing, from a clean clone, with one command: cloud site, stack, edge site, proof (about 5 minutes: 4 min 58 s measured from a clean clone)
 #   make destroy       the opposite: stop the edge site, delete the stack, destroy the machines, and scan AWS for leftovers
 #
 # The steps inside deploy, one by one:
@@ -44,11 +44,12 @@ export KUBECONFIG
 .DEFAULT_GOAL := help
 .PHONY: help deploy destroy validate verify test cluster-key cluster-check cluster-plan cluster-up cluster-status cluster-down \
     admin-up admin-status admin-down context up status logs diagnose dry-run down smoke scan teardown images-info \
-    edge-keys edge-config edge-up edge-run edge-down edge-logs tunnel-status tunnel-proof tunnel-down tunnel-up rest-demo drill-tunnel
+    edge-keys edge-config edge-up edge-run edge-down edge-logs tunnel-status tunnel-proof tunnel-down tunnel-up rest-demo drill-tunnel alerts scrub \
+    kafka-down kafka-up mongo-down mongo-up monitoring-down monitoring-up
 
 help: ; @printf '%s\n' \
     "  One command" \
-    "  make deploy          cloud site + stack + edge site + proof, from a clean clone (about 20 minutes)" \
+    "  make deploy          cloud site + stack + edge site + proof, from a clean clone (about 5 minutes)" \
     "  make destroy         remove everything (edge containers, stack, machines) and scan AWS for leftovers" \
     "" \
     "  Cloud site (AWS)" \
@@ -88,7 +89,17 @@ help: ; @printf '%s\n' \
     "  make rest-demo       the documented REST endpoint and calls to it through the tunnel (saved in evidence/rest-demo.txt)" \
     "  make tunnel-down     cut the tunnel on purpose (the failure drill, by hand)" \
     "  make tunnel-up       bring the tunnel back" \
+    "  make alerts          the alerts that Prometheus in the cloud site has pending or firing now (works while the tunnel is cut)" \
+    "  make scrub           take your home folder, public addresses and account numbers out of the saved files in evidence/ (before you commit them)" \
     "  make drill-tunnel    the failure drill, automated: cut the tunnel, wait, restore, and check that every event arrived exactly once" \
+    "" \
+    "  More failure tests by hand (the disks of Kafka and MongoDB are kept, so nothing they stored is lost; each one is undone by its -up command)" \
+    "  make kafka-down      stop Kafka: the tunnel works, the edge keeps its events on disk (the probe should say CLOUD SITE)" \
+    "  make kafka-up        start Kafka again and wait until it is ready" \
+    "  make mongo-down      stop MongoDB: Kafka keeps taking events, nothing is stored" \
+    "  make mongo-up        start MongoDB again and wait until it is ready" \
+    "  make monitoring-down stop Prometheus, Loki and Grafana: the pipeline does not use them" \
+    "  make monitoring-up   start them again (their history starts empty)" \
     "" \
     "  Checks that need no cluster" \
     "  make validate        check every manifest against the Kubernetes schemas, and the edge compose file" \
@@ -157,6 +168,9 @@ validate: ; $(KUBECTL) kustomize . | kubeconform -strict -summary - && kubeconfo
     docker compose -f edge/docker-compose.yml config --quiet && echo "edge/docker-compose.yml is valid"
 
 verify: ; $(PYTHON) scripts/verify_ca4.py
+
+# Evidence that you saved with tee holds your home folder (make echoes the command). Run this before the files of evidence/ go to Git; make verify fails while one is not clean.
+scrub: ; $(PYTHON) scripts/scrub-evidence.py
 
 test: ; $(PYTHON) -m pytest tests -q
 
@@ -231,5 +245,35 @@ tunnel-down: ; docker exec ca4-edge-wg wg-quick down wg0 && echo "The tunnel is 
 
 tunnel-up: ; docker exec ca4-edge-wg wg-quick up wg0 && echo "The tunnel is UP again. The events on disk are sent now, oldest first. Look: make tunnel-status"
 
+# The alerts that Prometheus (in the cloud site) has pending or firing now. It asks the Prometheus pod through the SSH forward, not through
+# the tunnel, so it works while the tunnel is cut. EdgeSiteUnreachable shows here as "firing" (the drills saw it 23 seconds after the cut; by its
+# rule it is "pending" for the first 15 seconds of silence), with an "action" line that names the runbook section to follow. If kubectl fails,
+# make stops with its message.
+alerts: admin-up ; @out="$$($(KUBECTL) -n $(NS) exec deployment/prometheus -- wget -qO- http://localhost:9090/api/v1/alerts)" && \
+    { echo "$$out" | grep -o -E '"(alertname|state)":"[A-Za-z]+"|"(summary|action)":"[^"]*"' || echo "No alert is pending or firing." ; }
+
 # The failure drill, automated and measured (needs the stack and the edge site running). Options:  make drill-tunnel DRILL_ARGS="--outage 180 --total 6000"
 drill-tunnel: admin-up ; NS=$(NS) KUBECTL=$(KUBECTL) TERRAFORM=$(TERRAFORM) $(PYTHON) scripts/drill-tunnel.py $(DRILL_ARGS)
+
+# More failure tests by hand, like tunnel-down and tunnel-up: one part of the cloud site is scaled to zero pods and, later, back to one.
+# The disks of Kafka and MongoDB are kept when they are scaled to zero (persistentVolumeClaimRetentionPolicy whenScaled: Retain), so nothing that they
+# stored is lost, and the edge keeps what Kafka has not confirmed. What to look at, and what the runbook says: runbook.md, sections 2, 4, 5 and 6.
+kafka-down: admin-up ; $(KUBECTL) -n $(NS) scale statefulset/kafka --replicas=0 && \
+    echo "Kafka is DOWN (its disk is kept). The tunnel works and the producer keeps its events on disk. Look: make tunnel-status (the probe should say CLOUD SITE), and after about a minute make alerts (EdgeBacklogGrowing). Bring it back: make kafka-up"
+
+kafka-up: admin-up ; $(KUBECTL) -n $(NS) scale statefulset/kafka --replicas=1 && $(KUBECTL) -n $(NS) rollout status statefulset/kafka --timeout=420s && \
+    echo "Kafka is UP again. The events on the edge disk are sent now, oldest first. Look: make tunnel-status, then make rest-demo for the count of the run"
+
+mongo-down: admin-up ; $(KUBECTL) -n $(NS) scale statefulset/mongo --replicas=0 && \
+    echo "MongoDB is DOWN (its disk is kept). Kafka keeps taking events and nothing is stored. Look: make status, and after about 2 minutes make alerts (CloudNotStoring is the alert for this). Bring it back: make mongo-up"
+
+mongo-up: admin-up ; $(KUBECTL) -n $(NS) scale statefulset/mongo --replicas=1 && $(KUBECTL) -n $(NS) rollout status statefulset/mongo --timeout=420s && \
+    echo "MongoDB is UP again. The processor stores what it missed and drops any second copy. Look: make rest-demo for the count of the run"
+
+monitoring-down: admin-up ; $(KUBECTL) -n $(NS) scale deployment/prometheus deployment/loki deployment/grafana --replicas=0 && \
+    echo "Monitoring is DOWN (Prometheus, Loki, Grafana). The pipeline does not use them. Look: make smoke and make tunnel-status still work, and make alerts will now fail with an error. Bring it back: make monitoring-up"
+
+monitoring-up: admin-up ; $(KUBECTL) -n $(NS) scale deployment/prometheus deployment/loki deployment/grafana --replicas=1 && \
+    $(KUBECTL) -n $(NS) rollout status deployment/prometheus --timeout=300s && $(KUBECTL) -n $(NS) rollout status deployment/loki --timeout=300s && \
+    $(KUBECTL) -n $(NS) rollout status deployment/grafana --timeout=300s && \
+    echo "Monitoring is UP again, with an empty history (its data lives in the pods). Look: make alerts"

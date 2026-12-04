@@ -4,7 +4,11 @@ This page is for the person who looks after the pipeline. The pipeline has two s
 
 When the tunnel breaks, nothing is lost: the producer keeps making events, writes each one to its disk first, and sends them again when the tunnel is back. A person is needed to find out why it broke and to bring it back. This page lists those steps in the order a person does them. A command starts with `make` when the Makefile has a shortcut.
 
-**Status of this page.** It was written from the files, before the first deployment. No step on it has been run on a real cluster yet; section 9 says so again, and the places that need evidence say what file will hold it. Nothing here is claimed as tested that was not.
+**Where things are.** Look first: section 1. What happens in each failure (keeps running, degraded, stops): section 2. The tunnel, Kafka and storage incidents: sections 3 to 5. The failure drill: section 6. Healthy again: section 7. The manual steps and the hand tests: section 8. What was not tested: section 9. Bring-up from nothing: section 10. Tear-down: section 11.
+
+**`kubectl` on this page.** The Kubernetes API is not open to the internet. `make admin-up` opens an SSH forward to it, and the kubeconfig of this cluster is `.secrets/kubeconfig.yaml`. So a `kubectl` command from this page is typed in the CA4 folder, after `make admin-up`, with the kubeconfig in front of it, for example `KUBECONFIG=$PWD/.secrets/kubeconfig.yaml kubectl -n ca4 get pods`. Every `make` target that talks to the cluster does both by itself.
+
+**Status of this page.** The tunnel drill (section 6), the look-first step and the probe (section 1) and the health checks (section 7) were run on the real sites on 1 and 2 December 2026; the saved output is in `evidence/`. The manual steps of section 3 were run once by hand on 2 December 2026 (`make tunnel-down`, `make tunnel-status`, the question to Prometheus that `make alerts` asks, `make tunnel-up`, `make rest-demo`). Rows marked "designed, not run" in section 2, and section 9, say what was not run. Nothing here is claimed as tested that was not.
 
 ## 1. Look first: where does it break?
 
@@ -36,12 +40,14 @@ The three tests behind the verdict: the gateway's tunnel address (works only whe
 | **The k3s server machine stopped** (designed, not run) | the tunnel, the gateway, the producer (disk); the pods on the two worker machines keep running | no new event is stored: Kafka is pinned to this machine, so the Kafka door is closed, and the processor has nothing to read; `kubectl` and every `make` target that talks to the cluster fail (the control plane is on this machine) | the Kafka door and the control plane. The producer's sends fail and it waits and retries, as in the tunnel case | start the machine in AWS (its private address is fixed); k3s starts at boot; Kafka returns with its disk; the edge disk empties |
 | **A worker machine stopped** (designed, not run) | the tunnel, Kafka (it is on the server), the producer (disk), the pods on the other two machines | Kubernetes moves the pods that do not need a disk to another machine after its default wait (5 minutes; not timed here). **MongoDB's disk is on the one machine where `mongo-0` first started**: find it with `kubectl -n ca4 get pod mongo-0 -o wide`. If that is the stopped machine, MongoDB is down until it returns | storing: the processor stops after a failed batch and does not move its place in Kafka; the REST API reports "not ready" | start the machine in AWS; MongoDB returns with its disk; the processor continues and drops any second copy. If the machine is gone for good, MongoDB's data goes with it: there is one copy and no backup in this design |
 | **The laptop asleep or closed** (expected, not tested) | the whole cloud site | no new events while it sleeps, and the alert `EdgeSiteUnreachable` fires (the cloud cannot tell a sleeping laptop from a cut tunnel) | the producer, with the laptop | wake it; Docker restarts the containers when it is running again (`restart: unless-stopped`); the tunnel finds itself again within about 25 seconds; the producer goes on from the sequence number its spool remembers. `make tunnel-status` shows it |
+| **The monitoring stack down: Prometheus, Loki or Grafana** (designed, not run) | the whole pipeline: the tunnel, the producer, Kafka, the processor, MongoDB, the REST API and the autoscaler (it reads metrics-server, not Prometheus) | no alerts, no dashboards, no log search; `make alerts` fails with an error (it does not say "No alert is pending"). `make tunnel-status`, `make smoke`, `make rest-demo` and the run count still work | nothing stops. No alert says that monitoring is down: `make status` shows the pod | `make monitoring-up` (or `make up`); the history starts empty, because the data lives in the pod. `make monitoring-down` does it on purpose |
+| **The whole cloud site gone** (designed, not run) | the edge: the producer keeps making events and keeps them on its disk, for about 2 hours 47 minutes at 20 events per second | no event reaches the cloud; nothing can be asked | the producer waits when its disk is full (nothing is dropped). Everything that the cloud had stored is lost: there is no copy of Kafka or MongoDB outside the cluster | `make deploy` makes a new, empty site (4 minutes 58 seconds measured, from a clean clone); what is on the edge disk is sent. An earlier run can be made again under the same run name, because the events come from the dataset (not tried) |
 
 ## 3. Tunnel down
 
 This is the section the alert `EdgeSiteUnreachable` points to (Prometheus cannot read the producer through the tunnel for 15 seconds). It is also the failure that `make drill-tunnel` causes on purpose (section 6).
 
-1. **Look.** `make tunnel-status`. Note "tunnel handshake" (it says `NONE` when the tunnel is down), the probe verdict, and "waiting on disk": that number is the events that wait for the tunnel and how old the oldest is. Nothing is lost while it grows.
+1. **Look.** `make tunnel-status`. Note "tunnel handshake" (it says `NONE` when the tunnel is down), the probe verdict, and "waiting on disk": that number is the events that wait for the tunnel and how old the oldest is. Nothing is lost while it grows. Then `make alerts`: it prints what Prometheus in the cloud site has pending or firing. `EdgeSiteUnreachable` shows `firing` with an `action` line that points to this section (the drills saw it firing 23 seconds after the cut; by its rule it is `pending` for the first 15 seconds). It asks Prometheus through the SSH forward, not through the tunnel, so it works while the tunnel is cut.
 2. **Verdict `TUNNEL`: bring the tunnel up.** `make tunnel-up` (it runs `wg-quick up wg0` inside the WireGuard container). Wait 30 seconds and run `make tunnel-status` again: the handshake should be a few seconds old and "connected to Kafka = yes". Never stop or restart the WireGuard container for this (the producer lives in its network); section 8 says what to do if it happened.
 3. **The tunnel is up but nothing passes.** On the gateway: `ssh -i .secrets/ca4-key ubuntu@<the gateway's public address> sudo wg show` (the address: `terraform -chdir=infra/terraform output -raw gateway_public_ip`). A working tunnel shows the laptop as a peer with a recent "latest handshake". If the peer is missing, the laptop's key on the gateway is not the laptop's key now: run `make cluster-up` (it writes the laptop's public key to the gateway again).
 4. **Verdict `GATEWAY OR INTERNET`: is the laptop online?** Open any web page. If it is, ask Terraform for the address the firewall lets in: `terraform -chdir=infra/terraform output admin_cidr_in_use`. If it is not your address any more, run `make cluster-up`; Terraform changes only the firewall rules, and the tunnel and SSH should work again within about 25 seconds (the keep-alive interval).
@@ -83,7 +89,7 @@ What a good result shows (the names are the lines of the CHECKS block of its out
 - after the restore the producer reconnected, the disk emptied, and the alert cleared;
 - **the cloud site holds every event, exactly once**: `GET /runs/<run>?expected=N` says `complete: true`, `missing_count: 0`.
 
-It saves its output as `evidence/drill-tunnel-<run>.txt` (and `.json`). If it stops half way, it brings the tunnel back up before it ends. Nothing in this section has been run on a real cluster yet; the first run fills the evidence file, and the numbers for the video and the report come from it.
+It saves its output as `evidence/drill-tunnel-<run>.txt` (and `.json`). If it stops half way, it brings the tunnel back up before it ends. It passed on the real sites on 1 and 2 December 2026; the saved output is in `evidence/`.
 
 ## 7. Prove that it is healthy again
 
@@ -101,6 +107,10 @@ After any fix, in this order:
 |---|---|
 | cut the tunnel by hand (the drill, by hand) | `make tunnel-down` |
 | bring it back | `make tunnel-up` |
+| see which alerts Prometheus has pending or firing (works while the tunnel is cut) | `make alerts` |
+| stop Kafka on purpose, and bring it back (the disk is kept; the producer keeps its events; the probe should say `CLOUD SITE`; after about a minute `EdgeBacklogGrowing`) | `make kafka-down`, `make kafka-up` |
+| stop MongoDB on purpose, and bring it back (the disk is kept; nothing is stored meanwhile; `CloudNotStoring` is the alert for it) | `make mongo-down`, `make mongo-up` |
+| stop Prometheus, Loki and Grafana on purpose, and bring them back (the pipeline does not use them; `make alerts` fails meanwhile) | `make monitoring-down`, `make monitoring-up` |
 | start a new run of events | `make edge-run RUN=name TOTAL=6000 RATE=20` |
 | follow the producer's log | `make edge-logs` |
 | the producer's numbers on this computer | `http://127.0.0.1:8001/metrics` (events made, confirmed, on disk) |
@@ -113,13 +123,37 @@ After any fix, in this order:
 
 ## 9. What was not tested
 
-- **Everything on a real cloud site.** The files were checked against each other (`make verify`), the programs were tested with made-up parts (`make test`), and the compose file and the playbook syntax were checked. Terraform, Ansible, Docker, WireGuard, Kafka and Kubernetes did not run for this page. Section 6 is the first real test.
-- **Which WireGuard the laptop uses.** The tunnel container uses the kernel's WireGuard when Docker Desktop's kernel has it, and otherwise the program `wireguard-go` (its log line says "kernel" or "userspace"). Neither was run; if `make edge-up` stops with "no WireGuard handshake in 60 seconds", `docker logs ca4-edge-wg` says why.
-- **A machine of the cluster failing, and the gateway machine failing.** The gateway failure is a drill of its own (stop the instance, watch the edge keep its events, start it again); it was designed, not run. The same is true of the three rows added to section 2 (the server machine, a worker machine, the laptop asleep): they say what should happen, from how the parts are built, and none was run.
-- **Docker sharing the tunnel container's hosts file with the producer.** This is how the names `kafka.ca4.internal` and `api.ca4.internal` reach the producer. `make edge-up` checks it straight away and stops with a message if it does not hold (section 4, step 5).
+- **What ran on a real cloud site, and what did not.** On 1 and 2 December 2026 Terraform, Ansible, Docker, WireGuard, Kafka and Kubernetes ran for real, and the drill in section 6 passed; README section 8 lists what ran. Everything ran once, on one network and one Mac.
+- **Which WireGuard the laptop uses.** The tunnel container uses the kernel's WireGuard when Docker Desktop's kernel has it, and otherwise the program `wireguard-go` (its log line says "kernel" or "userspace"). On this Mac the log said "kernel"; the `wireguard-go` fallback was not run. If `make edge-up` stops with "no WireGuard handshake in 60 seconds", `docker logs ca4-edge-wg` says why.
+- **A machine of the cluster failing, and the gateway machine failing.** The gateway failure is a drill of its own (stop the instance, watch the edge keep its events, start it again); it was designed, not run. The same is true of the five rows added to section 2 (the server machine, a worker machine, the laptop asleep, the monitoring stack, the whole cloud site): they say what should happen, from how the parts are built, and none was run. The gateway row rests on the Ansible role, which turns on `wg-quick@wg0` at boot and keeps IP forwarding in a file under `/etc/sysctl.d`; nobody rebooted the machine to see it.
+- **Kafka, MongoDB or the monitoring stack stopped while the edge site runs** (`make kafka-down`, `make mongo-down`, `make monitoring-down`). The commands exist and are tested with a fake `kubectl` only. CA3 deleted a pod of each, but without an edge site attached, and without a stop that lasts minutes. Until they are run on a real site, the rows of section 2 for them come from how the parts are built.
+- **The autoscaler under load in CA4.** The manifest is CA3's, and CA3's test scaled the processor up and down; CA4 did not repeat it.
+- **A wrong health signal** (a probe that says "not ready" when the part is fine): not tried; design.md, section 12, says what it could do.
+- **A bad change and going back** to the old version (`VERSION` and the image lines, then `make up`): not tried.
+- **Docker sharing the tunnel container's hosts file with the producer.** This is how the names `kafka.ca4.internal` and `api.ca4.internal` reach the producer. It worked on both deployments (Docker Desktop for Mac); `make edge-up` checks it straight away and stops with a message if it does not hold (section 4, step 5).
 - **Why this design and not another** (an overlay network, or the edge writing to S3), what happens with a second edge, and the cost of data that crosses the boundary: [`design.md`](design.md). It is reasoning plus a few measured numbers, not tests.
 - **The laptop's address changing** during a run, and the laptop sleeping during a run.
 - **A full spool** on a real disk (the unit tests fill a small spool; nobody waited 2 hours 47 minutes).
+- **The rule that drops a second copy, under a real outage.** In the drills no second copy arrived (the check says `dropped 0`), so that rule is shown by the unit tests only.
+- **Two of the four probe verdicts.** `TUNNEL` was seen on the real sites; `CLOUD SITE` and `GATEWAY OR INTERNET` were not (unit tests only).
+- **The alerts `EdgeBacklogGrowing` and `CloudNotStoring`, and an outage longer than about 3 minutes.** The drill did not trigger them.
+- **A source other than the tunnel being refused at the Kafka door** by the NetworkPolicy `kafka-external-ingress`. From outside the VPC the proof shows that nothing answers; a different source inside the VPC was not tried.
 - **Two failures at once**, for example the tunnel down while a pod restarts.
 - **Rotating a WireGuard key** or a certificate. The laptop's private key never leaves the laptop and the gateway's never leaves the gateway; replacing either needs the other side's configuration to change, which was not tried.
 - **Monitoring from outside the cloud.** Prometheus runs in the cloud site, so when the whole cloud site is gone no alert fires; the probe (`make tunnel-status`) on the laptop is the outside view. A watcher in another cloud was considered and left out.
+
+## 10. Bring-up from nothing
+
+For a person who has this folder, the tools that README section 4 lists, and AWS credentials, and has nothing running.
+
+1. `make deploy`. It builds the cloud site (Terraform, then Ansible), applies the stack, starts the edge site and runs the proof. It takes about 5 minutes (4 minutes 58 seconds measured once, from a clean clone). Every step is safe to run again.
+2. If it stops, the last lines say which step failed. `make cluster-up` is the machines and the network (read Terraform's last lines); `make up` is the stack (`make diagnose` says which pod is not ready and why); `make edge-up` is the tunnel and the producer (`make tunnel-status`, and section 4, step 5). Fix the cause and run `make deploy` again: it carries on from what exists, it does not start over. README section 9 lists the usual causes.
+3. Prove that it is healthy: section 7.
+4. From here the cloud site costs money by the hour, until section 11.
+
+## 11. Tear-down
+
+1. `make destroy`. It stops the edge containers and deletes the events on the edge disk, deletes the stack, destroys the machines and the network (about 12 minutes), and ends with a scan of AWS that must say `RESULT: CLEAN`.
+2. If the scan lists something, it is a leftover that costs money. Run `make destroy` again. If something is still listed that Terraform does not know, delete it in the AWS console, then run `make scan` until it says `RESULT: CLEAN`. `make scan` can be run alone at any time.
+3. To keep the events that wait on the edge disk, run `make teardown` instead: it removes the cloud site and scans, and leaves the edge containers and their disk alone.
+4. Nothing that costs money is left on the laptop. The laptop's two keys and the files in `.secrets/` stay; they hold no AWS resource.

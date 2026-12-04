@@ -329,7 +329,7 @@ def job_trouble():
 
     if wait_log:
         lines.append("  the init container wait-for-kafka says: " + " / ".join(wait_log.splitlines()))
-        lines.append("  If it keeps saying 'waiting for kafka', the pod cannot reach Kafka: run  make netpol-check  and  make status")
+        lines.append("  If it keeps saying 'waiting for kafka', the pod cannot reach Kafka: run  make diagnose  and  make status")
 
     return "\n".join(lines)
 

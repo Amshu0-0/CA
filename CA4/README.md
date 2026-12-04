@@ -6,15 +6,15 @@ CS5287 Cloud Computing, CA4 (Multi-Hybrid Cloud, individual). CA3 ran the whole 
 
 The point of CA4 is what happens when the tunnel breaks. The producer writes every event to a spool on the laptop's disk first and removes it only after Kafka has confirmed it. While the tunnel is down the producer keeps making events and keeps them on disk; when the tunnel is back it sends them, oldest first. Every event has a name (`run name` + number), MongoDB keeps one document per name, and the REST API can answer "did every event of this run arrive, exactly once?" with `GET /runs/<run>?expected=N`. The failure drill (`make drill-tunnel`) cuts the tunnel for minutes and checks that answer. Everything is code in this folder; nothing is created by hand.
 
-**The state of this folder.** The code, the tests and the documents are written, and everything that can be tested without a cloud was tested (section 8). It has **not yet been deployed**: Terraform, Ansible, Docker, WireGuard, Kafka and Kubernetes have not run for CA4. The first deployment is therefore also the first real test of those parts, and section 9 lists the likely failures. The evidence files (`evidence/`) are written by the commands, so they do not exist until they have run. The Integrity Packet and the AI guidance log are written from that evidence, after the first deployment.
+**The state of this folder.** Both sites were built and run for real, twice. The first cloud site (1 December 2026) went through every step of section 4, including a cut of the tunnel for about 3 minutes after which the cloud site held all 5,200 events exactly once. It was destroyed afterwards, and a scan of AWS (us-east-2) found nothing left. The second site (2 December 2026) was built from a clean clone of the repository with `make deploy` in 4 minutes 58 seconds; `make smoke`, `make verify` and a second `make cluster-up` (no change on any of the four machines) passed on it, and the failure drill was run again on it with the corrected report: the tunnel was down for 182 seconds and the cloud site held all 5,200 events exactly once. Everything ran once, on one network and one Mac; section 8 lists what was run and what was not. The saved output of the commands is in `evidence/`.
 
 | CA4 requirement | Where it is shown |
 |---|---|
 | Topology with two or more sites, extending the earlier stack | section 1; section 7 lists what changed |
 | One connectivity model, with configuration snippets, verification steps and a documented REST endpoint (location, access path, security controls) | sections 2 and 3 |
-| The other ways to do it, the trade-offs, the limits (scalability, the one gateway, the cost of data that crosses the boundary), encryption | [`design.md`](design.md) |
-| Deployment on each site: multi-arch or mirrored images, parameterized settings, one script or Makefile | section 4 |
-| One failure drill, with a video of at most 4 minutes and a runbook | section 5 and [`runbook.md`](runbook.md) |
+| The other ways to do it, the trade-offs, the limits (scalability, the one gateway, the cost of data that crosses the boundary), encryption; scaling, what happens when monitoring is down, control and telemetry and data, the cost levers, and the professor's points from class one by one (section 13) | [`design.md`](design.md) |
+| Deployment on each site: multi-arch or mirrored images, parameterized settings, one script or Makefile | section 4; section 10 says which folders belong to which site |
+| One failure drill, with a video of at most 4 minutes, and a runbook (failure recovery in sections 1 to 9, bring-up in section 10, tear-down in section 11) | section 5 and [`runbook.md`](runbook.md) |
 | Architecture diagram with CIDRs, gateways and tunnels | section 1 |
 | Deviations from CA2 | section 7 |
 
@@ -143,7 +143,7 @@ PersistentKeepalive = 25
 **You need** on the laptop: Terraform (1.6 or newer), Ansible, `kubectl`, `ssh`, Docker Desktop (running), `python3` with PyYAML, and AWS credentials that Terraform can use (the same ones as CA3). Only `make verify` and `make test` need extra Python packages (PyYAML, pytest and the ones in `tests/requirements.txt`); if your `python3` lacks them, make a virtual environment, install `tests/requirements.txt` into it, and run for example `make verify PYTHON=$HOME/venv-ca4/bin/python`. The three images of the cloud site are built by GitHub Actions ([`.github/workflows/ca4-images.yml`](.github/workflows/ca4-images.yml)); after the first run of that workflow, make the three packages `ca4-processor`, `ca4-restapi` and `ca4-producer` public once (GitHub: your profile, Packages, the package, Package settings, Change visibility), so the cluster can pull them without a password.
 
 ```
-make deploy       # cloud site, stack, edge site and the proof, from a clean clone: one command (about 20 minutes, an estimate: not measured yet)
+make deploy       # cloud site, stack, edge site and the proof, from a clean clone: one command (about 5 minutes: 4 min 58 s measured once, from a clean clone, on 2 December 2026)
 make destroy      # everything away, and a scan of AWS that must find nothing
 ```
 
@@ -155,11 +155,11 @@ The same, step by step. Each step is safe to run again.
 | 2 | `make up` | opens the SSH forward, applies the stack (`kubectl apply -k .`); the passwords and certificates are made inside the cluster by a Job | |
 | 3 | `make edge-up` | writes the tunnel configuration and the producer settings, builds and starts the two containers (the tunnel container gets the two names as hosts entries), checks that the producer sees both names, waits for the handshake; the producer then sends a first run of 200 events | |
 | 4 | `make tunnel-proof` | the six checks of section 2 | `evidence/tunnel-proof.txt` |
-| 5 | `make smoke` | one tagged event from the edge, through the tunnel, Kafka, the processor and MongoDB, and back out of the REST API (also through the tunnel) | |
+| 5 | `make smoke` | one tagged event from the edge, through the tunnel, Kafka, the processor and MongoDB, and back out of the REST API (also through the tunnel) | `evidence/smoke.txt` (saved with `tee`) |
 | 6 | `make rest-demo` | the documented REST endpoint, called through the tunnel, with the count of the current run | `evidence/rest-demo.txt` |
 | 7 | `make drill-tunnel` | the failure drill (section 5) | `evidence/drill-tunnel-<run>.txt` and `.json` |
 
-To keep the whole output of a long command, add `2>&1 | tee evidence/NAME.txt` after it. Every command that saves a file replaces the public addresses by placeholders first.
+To keep the whole output of a long command, add `2>&1 | tee evidence/NAME.txt` after it. The commands that save a file themselves replace the public addresses by placeholders first; output saved with `tee` is not cleaned, and `make` echoes the command with your home folder in it. So run `make scrub` before `evidence/` goes to Git: it removes your home folder, public addresses, account numbers and AWS ids from the text files, and `make verify` fails while one is not clean.
 
 **One file holds the parameters.** [`infra/config.yml`](infra/config.yml): region, instance sizes, every range and port, the administrator's address (`admin_cidr: auto` means this computer's address at the time of `make cluster-up`). The run settings of the edge are options: `make edge-run RUN=name TOTAL=6000 RATE=20`. Every other command is in `make help`.
 
@@ -175,9 +175,9 @@ What a passing drill shows, as the checks at the end of its output:
 - the Prometheus alert `EdgeSiteUnreachable` fired while the tunnel was down, and cleared after it was back;
 - every event made during the outage was on the edge disk when the tunnel came back, and Kafka confirmed nothing meanwhile;
 - the producer reconnected and the disk emptied;
-- **the cloud site holds every event, exactly once** (`complete: true`, `missing_count: 0`), and any second copy that was sent again was recognised and dropped.
+- **the cloud site holds every event, exactly once** (`complete: true`, `missing_count: 0`). A second copy is dropped only when a confirmation was lost on the way; the last check says how many were dropped. In the evidence runs it was 0, so the rule that drops a second copy is shown by the unit tests and not by the drill.
 
-The drill ends with `RESULT: PASS` or `RESULT: FAIL` and the exit code says the same. If it stops half way, it brings the tunnel back up before it ends. The operator's side (what to look at, what to type, in what order) is [`runbook.md`](runbook.md). The video (at most 4 minutes, a link only, checked in a private window) shows the cut, the alert, the events piling up on the disk, the restore, and the count.
+The drill ends with `RESULT: PASS` or `RESULT: FAIL` and the exit code says the same. If it stops half way, it brings the tunnel back up before it ends. The operator's side (what to look at, what to type, in what order) is [`runbook.md`](runbook.md); while the tunnel is cut, `make alerts` shows the alert that Prometheus in the cloud site raised (it asks Prometheus through the SSH forward, so it works without the tunnel). The video (at most 4 minutes, a link only, checked in a private window) shows the cut, the alert, the events piling up on the disk, the restore, and the count.
 
 ## 6. How the count stays exact
 
@@ -235,7 +235,9 @@ CA4 extends the CA3 stack, which extended CA2. What CA3 changed from CA0 to CA2 
 - `make verify` checks facts across files: section 1's ranges and ports, the firewall rules (nothing open to `0.0.0.0/0`), the policies, the images and their tags, the certificates' names, the dashboard, that nothing secret is in a file, and that the README and the runbook name only commands and files that exist;
 - the programs were also tested by breaking them on purpose (a changed rule must make a test fail), and the Docker Compose file, the Ansible syntax and the Makefile were parsed.
 
-**Not run for CA4:** Terraform (`fmt`, `validate`, `plan`, `apply`), Ansible against real machines, Docker builds and containers, WireGuard (the kernel version and the `wireguard-go` fallback in the tunnel container, whichever Docker Desktop's kernel needs), Kafka's new listener with the two names in its certificate, Docker sharing the tunnel container's hosts file with the producer (how the two names reach it; `make edge-up` checks this straight away), the NetworkPolicy with an `ipBlock` in front of a node port, the SSH forward script, the GitHub workflows, Prometheus reading the edge through the tunnel, and every number about time (how long `make deploy` takes, how fast the disk empties after a restore). Everything on this list is what the first deployment tests.
+**Run on the real sites** (the first site on 1 December 2026, the second from a clean clone on 2 December 2026; one Mac, one network): Terraform (`fmt`, `validate`, `plan`, `apply`: 28 resources), Ansible on the four machines (its second run changes nothing), the Docker builds and containers, WireGuard (Docker Desktop's kernel has it: the log says `wg0 is up (kernel)`), Kafka's EXTERNAL listener with the two names in its certificate, Docker sharing the tunnel container's hosts file with the producer, the NetworkPolicy with an `ipBlock` in front of a node port (the tunnel's addresses get in), the SSH forward script, the GitHub workflows, Prometheus reading the edge through the tunnel, and the failure drill (on both sites). The way a person does it by hand was run once on the second site: `make tunnel-down`, `make tunnel-status`, the same question to Prometheus that `make alerts` asks (the alert said `firing` while the tunnel was cut), `make tunnel-up`, and `make rest-demo`, which showed the run complete (1,800 of 1,800). Measured once: `make deploy` from a clean clone took 4 minutes 58 seconds.
+
+**Not run:** the rule that drops a second copy, under a real outage (no second copy arrived, so only the unit tests show it); a source other than the tunnel being refused at the Kafka door by the NetworkPolicy; the alerts `EdgeBacklogGrowing` and `CloudNotStoring`; an outage longer than about 3 minutes; the `wireguard-go` fallback (Docker Desktop's kernel had WireGuard); the failures that [`runbook.md`](runbook.md) section 2 marks "designed, not run" (a cluster machine or the gateway machine stopping, the laptop asleep, the monitoring stack down, the whole cloud site lost); Kafka, MongoDB or the monitoring stack stopped while the edge site runs (`make kafka-down`, `make mongo-down` and `make monitoring-down` exist and are tested with a fake `kubectl` only); the autoscaler under load in CA4 (the manifest is CA3's, whose test scaled it); a wrong health signal; a bad change and going back to the old version; two failures at once; more than one edge site.
 
 ## 9. Troubleshooting
 
@@ -243,6 +245,7 @@ CA4 extends the CA3 stack, which extended CA2. What CA3 changed from CA0 to CA2 
 |---|---|
 | `make edge-up` ends with "no WireGuard handshake in 60 seconds" | `make tunnel-status` says where it breaks. Usually your internet address changed (new Wi-Fi, a hotspot): `make cluster-up` updates the firewall. If Docker Desktop's kernel has no WireGuard, the `wg` container falls back to `wireguard-go` and its log says so (`make edge-logs` shows the producer; the tunnel container's log: `docker logs ca4-edge-wg`) |
 | `kubectl` times out | the SSH forward is closed or your address changed: `make admin-up`, then `make cluster-up` if it still fails |
+| `kubectl` typed by hand cannot find the cluster | the kubeconfig of this cluster is `.secrets/kubeconfig.yaml` and the API is reached through the SSH forward: from the CA4 folder, after `make admin-up`, put `KUBECONFIG=$PWD/.secrets/kubeconfig.yaml` in front of the command |
 | pods stay in `ImagePullBackOff` | the three packages on GitHub are not public yet (section 4), or the image workflow has not finished |
 | the producer's log says the batch was not confirmed | the tunnel is down or Kafka is unreachable: expected during a drill; otherwise `make tunnel-status` |
 | a TLS error that names `kafka.ca4.internal` or `api.ca4.internal` | the certificate does not carry that name; [`runbook.md`](runbook.md), section 4 |
@@ -262,7 +265,15 @@ CA4/
   processor/              the processor, store.py (the duplicate rule), bootstrap.py (the passwords and certificates)
   restapi/                the REST API, runs.py (the run count)
   kafka/ db/ observability/ policies/ rbac/ config/ bootstrap/    the cloud stack (kubectl apply -k .)
-  scripts/                edge.py, admin-tunnel.sh, smoke-test.py, drill-tunnel.py and drilllib.py, verify_ca4.py, wgkeys.py, cleanup-scan.py, ca4lib.py
+  scripts/                edge.py, admin-tunnel.sh, smoke-test.py, drill-tunnel.py and drilllib.py, verify_ca4.py, wgkeys.py, cleanup-scan.py, ca4lib.py, scrub-evidence.py and scrublib.py (the clean-up of evidence/)
   tests/                  the unit tests
   evidence/               what the commands save (created by them)
 ```
+
+Which folder belongs to which site:
+
+| Site | Its manifests and settings | Its programs | How it is applied |
+|---|---|---|---|
+| **Cloud site** (AWS, k3s) | `infra/terraform/` and `infra/ansible/` (network, machines, gateway, Kubernetes); `kafka/`, `db/`, `observability/`, `policies/`, `rbac/`, `config/`, `bootstrap/`, `namespace.yaml` and `kustomization.yaml` (the stack) | `processor/`, `restapi/` | `make cluster-up`, then `make up` (`kubectl apply -k .`) |
+| **Edge site** (the laptop, Docker) | `edge/docker-compose.yml` and `edge/wireguard/` (the tunnel container) | `producer/` | `make edge-up` |
+| **Both** | `infra/config.yml`: every range, port and name, written once and read by Terraform, Ansible and the edge scripts | | |

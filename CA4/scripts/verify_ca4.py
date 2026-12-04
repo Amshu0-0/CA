@@ -13,6 +13,8 @@ from pathlib import Path
 
 import yaml
 
+import scrublib
+
 ROOT = Path(__file__).resolve().parent.parent
 DOCUMENT_RATE = 20   # events per second: the rate that the documents use when they say how long the spool holds
 failures = []
@@ -272,6 +274,12 @@ def main():
 
     check("no private key, AWS access key or WireGuard private key is in a file", not leaks, "; ".join(leaks))
     check(".secrets/ is ignored by Git", ".secrets/" in text(".gitignore"))
+
+    print("\nThe saved evidence is safe to publish")
+    unclean, refused = scrublib.findings(ROOT / "evidence", scrublib.dataset_addresses(ROOT), ROOT)
+    saved = len(scrublib.evidence_files(ROOT / "evidence"))
+    check(f"no text file of evidence/ holds a public address, an EC2 host name, an AWS id, a 12-digit number, a home folder path, or a key ({saved} files looked at)",
+          not unclean and not refused, "; ".join(unclean[:6]) + ("; delete these, they hold a key: " + "; ".join(refused) if refused else "") + "   (run: make scrub)")
 
     print()
 
