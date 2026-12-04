@@ -35,6 +35,8 @@ SMOKE_ARGS ?=
 DRILL_ARGS ?=
 SCAN_ARGS  ?=
 EDGE_DOWN_ARGS ?=
+HEALTH_ARGS ?=
+EGRESS_ARGS ?=
 
 # The stack targets use the cluster that "make cluster-up" built (its kubeconfig lives in .secrets/ and points at the SSH forward, port 16443).
 # A KUBECONFIG that is left over in your terminal is ignored on purpose: a second copy of this repository must use its own cluster.
@@ -45,7 +47,7 @@ export KUBECONFIG
 .PHONY: help deploy destroy validate verify test cluster-key cluster-check cluster-plan cluster-up cluster-status cluster-down \
     admin-up admin-status admin-down context up status logs diagnose dry-run down smoke scan teardown images-info \
     edge-keys edge-config edge-up edge-run edge-down edge-logs tunnel-status tunnel-proof tunnel-down tunnel-up rest-demo drill-tunnel alerts scrub \
-    kafka-down kafka-up mongo-down mongo-up monitoring-down monitoring-up
+    kafka-down kafka-up mongo-down mongo-up monitoring-down monitoring-up health egress
 
 help: ; @printf '%s\n' \
     "  One command" \
@@ -90,6 +92,8 @@ help: ; @printf '%s\n' \
     "  make tunnel-down     cut the tunnel on purpose (the failure drill, by hand)" \
     "  make tunnel-up       bring the tunnel back" \
     "  make alerts          the alerts that Prometheus in the cloud site has pending or firing now (works while the tunnel is cut)" \
+    "  make health          several signals from outside the thing they watch, and one verdict: OPERATING, DEGRADED or STOPPED (works when the monitoring is down)" \
+    "  make egress          what the tunnel carried in each direction: the cloud site's data out (billed) and in (free)" \
     "  make scrub           take your home folder, public addresses and account numbers out of the saved files in evidence/ (before you commit them)" \
     "  make drill-tunnel    the failure drill, automated: cut the tunnel, wait, restore, and check that every event arrived exactly once" \
     "" \
@@ -234,6 +238,15 @@ edge-down: ; $(PYTHON) scripts/edge.py down $(EDGE_DOWN_ARGS)
 edge-logs: ; docker logs --tail 40 -f ca4-edge-producer
 
 tunnel-status: ; NS=$(NS) KUBECTL=$(KUBECTL) TERRAFORM=$(TERRAFORM) $(PYTHON) scripts/edge.py status
+
+# Several signals, each taken from outside the thing it watches (the laptop's Docker and WireGuard, the producer's own numbers, the REST API through the
+# tunnel, Kubernetes through the SSH forward), and one verdict: OPERATING, DEGRADED or STOPPED. None of them needs Prometheus, Loki or Grafana, so it
+# answers when the monitoring is down. It reads the stored number twice, 5 seconds apart, so it takes about 10 seconds. The SSH forward is opened if it can
+# be; if it cannot, the Kubernetes checks are skipped and say so. Options:  make health HEALTH_ARGS="--save evidence/health.txt"   (--strict: exit 1 unless OPERATING)
+health: ; bash scripts/admin-tunnel.sh start > /dev/null 2>&1 || true ; NS=$(NS) KUBECTL=$(KUBECTL) TERRAFORM=$(TERRAFORM) $(PYTHON) scripts/edge.py health $(HEALTH_ARGS)
+
+# What the tunnel carried since it came up, by direction: the cloud site's data OUT (the direction AWS bills) and IN (free). Needs only the edge containers.
+egress: ; $(PYTHON) scripts/edge.py egress $(EGRESS_ARGS)
 
 tunnel-proof: admin-up ; mkdir -p evidence && NS=$(NS) KUBECTL=$(KUBECTL) TERRAFORM=$(TERRAFORM) $(PYTHON) scripts/edge.py proof --save evidence/tunnel-proof.txt
 

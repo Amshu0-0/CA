@@ -11,6 +11,8 @@
 #   3. Every event has a name that never changes: event_id = run id + sequence number. The same event sent twice is stored once in the cloud.
 #   4. The numbers (/metrics) are served from the first second, not after the first connection to Kafka: the producer works when Kafka cannot
 #      be reached, and the numbers say so (producer_kafka_connected, producer_spool_events).
+#   5. A circuit breaker in the shipper (shipper.py): after three failures in a row only small trial batches are sent, and after the first one that
+#      Kafka confirms the batches grow again, so a cloud that comes back is not hit with a full batch (producer_breaker_open, and two log lines).
 #
 # Settings come from environment variables (the file edge/generated/producer.env, made by "make edge-config"). A missing setting stops the
 # program at once and names it. There is deliberately no way to turn TLS off.
@@ -205,9 +207,11 @@ def main():
     spool_events = Gauge("producer_spool_events", "Events on the edge disk that Kafka has not confirmed yet.")
     spool_oldest = Gauge("producer_spool_oldest_seconds", "Age in seconds of the oldest event that waits on the edge disk.")
     run_target = Gauge("producer_run_events_total", "How many events this run is meant to have (0 = no limit).")
+    breaker_open = Gauge("producer_breaker_open", "1 while the circuit breaker of the shipper is open (3 or more failures in a row): only small trial batches are sent until Kafka confirms one.")
 
     sending.set(0)
     connected.set(0)
+    breaker_open.set(0)
     run_target.set(settings.total)
     start_http_server(settings.metrics_port)
 
@@ -237,6 +241,14 @@ def main():
             connected.set(0)
             errors_total.inc(fields["count"])
             log("error", "Kafka did not confirm a batch: the events stay on the disk and are sent again", **fields)
+        elif kind == "breaker_open":
+            breaker_open.set(1)
+            log("warning", "circuit breaker OPEN: " + str(fields["failures"]) + " failures in a row. The pauses grow up to 15 seconds, and each attempt after a pause is a trial of only "
+                + str(fields["trial"]) + " events until Kafka confirms one. Nothing is dropped: the events stay on the disk.", **fields)
+        elif kind == "breaker_closed":
+            breaker_open.set(0)
+            log("info", "circuit breaker CLOSED: Kafka confirmed the trial of " + str(fields["trial"]) + " events. The batches grow again (next " + str(fields["next_batch"])
+                + "), so the cloud site is not hit with a full batch the moment it comes back.", **fields)
 
     shipper = Shipper(spool, lambda: KafkaSink(settings), batch_size=settings.batch, on_event=on_event)
 

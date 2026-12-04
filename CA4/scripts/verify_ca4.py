@@ -253,6 +253,23 @@ def main():
 
     check("the spool limit and the time it holds, as the documents state them, are what the code says", bool(limit) and not lacking, "; ".join(f"missing {x}" for x in lacking) if lacking else f"{wanted[0]} events, {wanted[1]} at {DOCUMENT_RATE} events per second")
 
+    # The circuit breaker of the shipper: the numbers in the documents are the defaults in the code.
+    shipper_code = text("producer/shipper.py")
+    defaults = {name: re.search(r"\b" + name + r"=(\d+)", shipper_code) for name in ("failure_threshold", "trial_batch", "ramp_factor", "batch_size")}
+    threshold, trial, factor, full = (int(found.group(1)) if found else 0 for found in defaults.values())
+    steps = []
+    size = trial
+
+    while trial and factor > 1 and size < full:
+        steps.append(size)
+        size *= factor
+
+    words = {2: "two", 3: "three", 4: "four", 5: "five"}.get(threshold, str(threshold))
+    wanted_breaker = (f"{words} failures in a row", ", ".join(str(step) for step in steps))
+    lacking = [f"{doc}: {phrase}" for doc, content in (("README.md", readme), ("runbook.md", runbook), ("design.md", design)) for phrase in wanted_breaker if phrase not in content]
+    check("the circuit breaker, as the documents state it (failures in a row, the trial, the slow start), is what the code says",
+          bool(threshold and trial and steps) and not lacking, "; ".join(f"missing {x}" for x in lacking) if lacking else f"{words} failures, a trial of {trial}, then {', '.join(str(step) for step in steps[1:])}, then {full}")
+
     print("\nNothing secret in the repository")
     secret_patterns = [r"-----BEGIN [A-Z ]*PRIVATE KEY-----", r"AKIA[0-9A-Z]{16}", r"^PrivateKey\s*=\s*[A-Za-z0-9+/]{43}=\s*$"]
     leaks = []

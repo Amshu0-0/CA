@@ -9,6 +9,8 @@
 #   status   make tunnel-status containers, tunnel handshake, where does the connection break (the probe), the producer's numbers
 #   proof    make tunnel-proof  the evidence that the tunnel works and is the only way in (saved in evidence/)
 #   rest     make rest-demo     the documented REST endpoint: what it is, how it is protected, and calls to it through the tunnel
+#   health   make health        several signals from outside the thing they watch, and one verdict: OPERATING, DEGRADED or STOPPED (healthlib.py)
+#   egress   make egress        how much the cloud site sent to this laptop (the billed direction) and received from it (free), from WireGuard's counters
 #
 # Everything private goes to .secrets/edge/ (Git ignores it): the laptop's private WireGuard key, the tunnel configuration (which holds it), the
 # Kafka client certificate and key, and the producer settings. Nothing private is printed. The public addresses of the cloud site are replaced by
@@ -27,6 +29,7 @@ import urllib.request
 from datetime import datetime, timezone
 
 import ca4lib as lib
+import healthlib
 import wgkeys
 
 ROOT = lib.ROOT
@@ -215,7 +218,7 @@ def producer_numbers():
         return None
 
     wanted = ("producer_kafka_connected", "producer_spool_events", "producer_spool_oldest_seconds", "producer_events_created_total",
-              "producer_messages_sent_total", "producer_run_events_total", "producer_sending")
+              "producer_messages_sent_total", "producer_run_events_total", "producer_sending", "producer_breaker_open")
     found = {}
 
     for line in text.splitlines():
@@ -385,6 +388,8 @@ def cmd_status(args):
     say("  producer: connected to Kafka = " + ("yes" if numbers.get("producer_kafka_connected") == 1 else "NO") +
         f", events made {numbers.get('producer_events_created_total', 0):.0f}, confirmed by Kafka {numbers.get('producer_messages_sent_total', 0):.0f}" +
         f", waiting on disk {numbers.get('producer_spool_events', 0):.0f} (oldest {numbers.get('producer_spool_oldest_seconds', 0):.0f} s)")
+    say("  circuit breaker of the shipper: " + ("OPEN (3 or more failures in a row: only small trial batches are sent until Kafka confirms one)"
+                                             if numbers.get("producer_breaker_open") == 1 else "closed (normal)"))
     env = read_env(SECRETS / "producer.env")
     say(f"  run: {env.get('EDGE_RUN_ID', '?')}, {env.get('EDGE_EVENT_TOTAL', '?')} events")
 
@@ -527,19 +532,104 @@ def cmd_rest(args):
         print("(saved in " + args.save + ")")
 
 
+class HealthReader:
+    """The real answers for healthlib.collect(): each method asks one route, and may raise when that route cannot be asked (the caller then says "could not ask")."""
+
+    def edge_running(self):
+        return lib.edge_running()
+
+    def spool_limit(self):
+        return int(read_env(SECRETS / "producer.env").get("SPOOL_MAX_EVENTS", "200000"))
+
+    def handshake_age(self):
+        return handshake_age()
+
+    def probe(self):
+        code, out, err = exec_in(lib.EDGE_PRODUCER, "python", "probe.py")
+        return json.loads(out.splitlines()[-1])["verdict"]
+
+    def producer_numbers(self):
+        return producer_numbers()
+
+    def rest_health(self):
+        return lib.rest_get_edge("/health", login=False)[0]
+
+    def rest_ready(self):
+        return lib.rest_get_edge("/ready", login=False)[0]
+
+    def stored(self):
+        status, body = lib.rest_get_edge("/stats", login=True)
+        return json.loads(body)["documents"] if status == 200 else None
+
+    def pods(self):
+        try:
+            return healthlib.pod_summary(lib.kube_json("-n", lib.NS, "get", "pods", timeout=20))
+        except lib.Fail:
+            return None
+
+
+def transfer_numbers():
+    """(bytes the cloud site sent to this laptop, bytes it received from it) from WireGuard's counters in the tunnel container, or None."""
+    code, out, _ = exec_in(lib.EDGE_WG, "wg", "show", "wg0", "transfer")
+    return healthlib.parse_transfer(out) if code == 0 else None
+
+
+def cmd_health(args):
+    sig = healthlib.collect(HealthReader())
+    verdict, findings = healthlib.classify(sig)
+    traffic = transfer_numbers() if sig["edge_running"] else None
+    healthlib.render(sig, verdict, findings, say, datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z"),
+                     egress_line=healthlib.egress_sentence(*traffic) if traffic else None)
+
+    if args.save:
+        path = ROOT / args.save
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join(TRANSCRIPT) + "\n")
+        print("(saved in " + args.save + ")")
+
+    if args.strict and verdict != healthlib.OPERATING:
+        sys.exit(1)
+
+
+def cmd_egress(args):
+    """What the tunnel carried, split by direction. AWS bills the data that LEAVES the cloud site to the internet, and not the data that enters it."""
+    if not lib.edge_running():
+        raise lib.Fail("The edge containers are not running. Start them with:  make edge-up")
+
+    traffic = transfer_numbers()
+
+    if traffic is None:
+        raise lib.Fail("WireGuard has no counters: the tunnel is down. Bring it up with:  make tunnel-up")
+
+    received, sent = traffic
+    say("Traffic through the tunnel since it was last brought up (WireGuard's counters, read on this laptop; they start again at zero when the tunnel is brought up again)")
+    say(f"  cloud site -> laptop  {healthlib.human_bytes(received):>10}   data OUT of AWS to the internet: the direction AWS bills (the REST answers and the acknowledgements)")
+    say(f"  laptop -> cloud site  {healthlib.human_bytes(sent):>10}   data INTO AWS: free (the events themselves, and what Prometheus reads from the producer)")
+    say("  " + healthlib.egress_sentence(received, sent))
+    say("  Kafka is in one site only, so no broker traffic crosses the boundary. Why this is small, and what would make it large: design.md section 5.")
+
+    if args.save:
+        path = ROOT / args.save
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join(TRANSCRIPT) + "\n")
+        print("(saved in " + args.save + ")")
+
+
 def main():
     parser = argparse.ArgumentParser(description="The edge site: keys, configuration, containers, status and proof.")
-    parser.add_argument("command", choices=["keys", "config", "up", "run", "down", "status", "proof", "rest"])
+    parser.add_argument("command", choices=["keys", "config", "up", "run", "down", "status", "proof", "rest", "health", "egress"])
     parser.add_argument("--run", help="name of the run (default: the current one, or a new name from the date)")
     parser.add_argument("--new-run", action="store_true", help="start a new run with a new name")
     parser.add_argument("--total", type=int, help="how many events the run has (0 = no limit; default for a first run: 200)")
     parser.add_argument("--rate", type=float, help="events per second (default 20)")
     parser.add_argument("--wipe", action="store_true", help="down: also delete the spool volume")
-    parser.add_argument("--save", metavar="FILE", help="proof, rest: also save the text in this file")
+    parser.add_argument("--save", metavar="FILE", help="proof, rest, health, egress: also save the text in this file")
+    parser.add_argument("--strict", action="store_true", help="health: exit with an error unless the verdict is OPERATING (for scripts)")
     args = parser.parse_args()
 
     try:
-        {"keys": cmd_keys, "config": cmd_config, "up": cmd_up, "run": cmd_run, "down": cmd_down, "status": cmd_status, "proof": cmd_proof, "rest": cmd_rest}[args.command](args)
+        {"keys": cmd_keys, "config": cmd_config, "up": cmd_up, "run": cmd_run, "down": cmd_down, "status": cmd_status, "proof": cmd_proof, "rest": cmd_rest,
+         "health": cmd_health, "egress": cmd_egress}[args.command](args)
     except lib.Fail as problem:
         print("\nFAILED: " + str(problem))
         sys.exit(1)
