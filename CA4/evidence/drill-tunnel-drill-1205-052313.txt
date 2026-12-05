@@ -1,0 +1,176 @@
+FAILURE DRILL: the WireGuard tunnel is cut  2026-12-05 05:23 UTC
+Edge laptop <-> cloud gateway (UDP 51820). The producer on the laptop keeps its events on disk while the tunnel is down.
+
+Run drill-1205-052313: 13600 events at 20 per second. The tunnel is cut after 20 s and stays down for 600 s.
+
+[1/5] Ready?
+      both edge containers run, the stack is ready, the tunnel has a fresh handshake, the probe says OK
+
+[2/5] Warm-up: a new run starts and events flow through the tunnel
+Edge configuration written to .secrets/edge/:
+  tunnel   10.99.1.2 (this laptop)  <->  10.99.1.1 (gateway) at <gateway-public-ip>:51820, MTU 1380
+  Kafka    kafka.ca4.internal:30092 through the tunnel, mutual TLS, client certificate of the Secret kafka-client-producer
+  names    kafka.ca4.internal and api.ca4.internal lead to 10.20.1.10 (hosts entries of the tunnel container, from infra/config.yml)
+  run      drill-1205-052313: 13600 events at 20 per second
+The producer was restarted with the new run. Watch it with:  make tunnel-status
+  warm-up    +   0 s   tunnel up     Kafka connected no    events made     2   confirmed     0   on disk     0 (oldest 0 s)
+  warm-up    +   5 s   tunnel up     Kafka connected yes   events made   104   confirmed   100   on disk     2 (oldest 0 s)
+  warm-up    +  10 s   tunnel up     Kafka connected yes   events made   209   confirmed   207   on disk     4 (oldest 0 s)
+  warm-up    +  15 s   tunnel up     Kafka connected yes   events made   310   confirmed   310   on disk     1 (oldest 0 s)
+  warm-up    +  21 s   tunnel up     Kafka connected yes   events made   413   confirmed   408   on disk     3 (oldest 0 s)
+  warm-up    +  21 s   tunnel up     Kafka connected yes   events made   428   confirmed   427   on disk     0 (oldest 0 s)   last look before the cut
+
+[3/5] The cut: wg-quick down wg0  (the tunnel stays down for 600 seconds; the producer keeps running)
+  TUNNEL CUT +   5 s   tunnel DOWN   Kafka connected yes   events made   534   confirmed   427   on disk    94 (oldest 5 s)
+  TUNNEL CUT +  11 s   tunnel DOWN   Kafka connected no    events made   646   confirmed   427   on disk   214 (oldest 11 s)   probe: tunnel
+  TUNNEL CUT +  23 s   tunnel DOWN   Kafka connected no    events made   887   confirmed   427   on disk   455 (oldest 23 s)   ALERT EdgeSiteUnreachable FIRING
+  TUNNEL CUT +  28 s   tunnel DOWN   Kafka connected no    events made  1001   confirmed   427   on disk   557 (oldest 28 s)
+  TUNNEL CUT +  33 s   tunnel DOWN   Kafka connected no    events made  1103   confirmed   427   on disk   657 (oldest 33 s)
+  TUNNEL CUT +  39 s   tunnel DOWN   Kafka connected no    events made  1206   confirmed   427   on disk   779 (oldest 39 s)
+  TUNNEL CUT +  44 s   tunnel DOWN   Kafka connected no    events made  1314   confirmed   427   on disk   881 (oldest 44 s)
+  TUNNEL CUT +  49 s   tunnel DOWN   Kafka connected no    events made  1422   confirmed   427   on disk   983 (oldest 49 s)
+  TUNNEL CUT +  55 s   tunnel DOWN   Kafka connected no    events made  1530   confirmed   427   on disk  1085 (oldest 54 s)
+  TUNNEL CUT +  60 s   tunnel DOWN   Kafka connected no    events made  1636   confirmed   427   on disk  1206 (oldest 60 s)
+  TUNNEL CUT +  65 s   tunnel DOWN   Kafka connected no    events made  1739   confirmed   427   on disk  1309 (oldest 65 s)
+  TUNNEL CUT +  70 s   tunnel DOWN   Kafka connected no    events made  1842   confirmed   427   on disk  1409 (oldest 70 s)
+  TUNNEL CUT +  76 s   tunnel DOWN   Kafka connected no    events made  1945   confirmed   427   on disk  1511 (oldest 76 s)
+  TUNNEL CUT +  81 s   tunnel DOWN   Kafka connected no    events made  2049   confirmed   427   on disk  1613 (oldest 81 s)
+  TUNNEL CUT +  86 s   tunnel DOWN   Kafka connected no    events made  2153   confirmed   427   on disk  1715 (oldest 86 s)
+  TUNNEL CUT +  91 s   tunnel DOWN   Kafka connected no    events made  2255   confirmed   427   on disk  1815 (oldest 91 s)
+  TUNNEL CUT +  96 s   tunnel DOWN   Kafka connected no    events made  2357   confirmed   427   on disk  1918 (oldest 96 s)
+  TUNNEL CUT + 102 s   tunnel DOWN   Kafka connected no    events made  2465   confirmed   427   on disk  2038 (oldest 101 s)
+  TUNNEL CUT + 107 s   tunnel DOWN   Kafka connected no    events made  2573   confirmed   427   on disk  2146 (oldest 106 s)
+  TUNNEL CUT + 113 s   tunnel DOWN   Kafka connected no    events made  2684   confirmed   427   on disk  2248 (oldest 112 s)
+  TUNNEL CUT + 118 s   tunnel DOWN   Kafka connected no    events made  2788   confirmed   427   on disk  2349 (oldest 117 s)
+  TUNNEL CUT + 123 s   tunnel DOWN   Kafka connected no    events made  2891   confirmed   427   on disk  2452 (oldest 123 s)
+  TUNNEL CUT + 128 s   tunnel DOWN   Kafka connected no    events made  2995   confirmed   427   on disk  2554 (oldest 128 s)
+  TUNNEL CUT + 133 s   tunnel DOWN   Kafka connected no    events made  3099   confirmed   427   on disk  2655 (oldest 133 s)
+  TUNNEL CUT + 138 s   tunnel DOWN   Kafka connected no    events made  3203   confirmed   427   on disk  2757 (oldest 138 s)
+  TUNNEL CUT + 144 s   tunnel DOWN   Kafka connected no    events made  3305   confirmed   427   on disk  2859 (oldest 143 s)
+  TUNNEL CUT + 149 s   tunnel DOWN   Kafka connected no    events made  3408   confirmed   427   on disk  2961 (oldest 148 s)
+  TUNNEL CUT + 154 s   tunnel DOWN   Kafka connected no    events made  3510   confirmed   427   on disk  3083 (oldest 153 s)
+  TUNNEL CUT + 159 s   tunnel DOWN   Kafka connected no    events made  3613   confirmed   427   on disk  3185 (oldest 159 s)
+  TUNNEL CUT + 164 s   tunnel DOWN   Kafka connected no    events made  3715   confirmed   427   on disk  3287 (oldest 164 s)
+  TUNNEL CUT + 169 s   tunnel DOWN   Kafka connected no    events made  3818   confirmed   427   on disk  3390 (oldest 169 s)
+  TUNNEL CUT + 174 s   tunnel DOWN   Kafka connected no    events made  3923   confirmed   427   on disk  3493 (oldest 175 s)
+  TUNNEL CUT + 180 s   tunnel DOWN   Kafka connected no    events made  4026   confirmed   427   on disk  3594 (oldest 180 s)
+  TUNNEL CUT + 185 s   tunnel DOWN   Kafka connected no    events made  4128   confirmed   427   on disk  3697 (oldest 185 s)
+  TUNNEL CUT + 190 s   tunnel DOWN   Kafka connected no    events made  4230   confirmed   427   on disk  3799 (oldest 190 s)
+  TUNNEL CUT + 195 s   tunnel DOWN   Kafka connected no    events made  4334   confirmed   427   on disk  3901 (oldest 195 s)
+  TUNNEL CUT + 200 s   tunnel DOWN   Kafka connected no    events made  4437   confirmed   427   on disk  4004 (oldest 200 s)
+  TUNNEL CUT + 205 s   tunnel DOWN   Kafka connected no    events made  4543   confirmed   427   on disk  4107 (oldest 205 s)
+  TUNNEL CUT + 211 s   tunnel DOWN   Kafka connected no    events made  4648   confirmed   427   on disk  4208 (oldest 210 s)
+  TUNNEL CUT + 216 s   tunnel DOWN   Kafka connected no    events made  4752   confirmed   427   on disk  4311 (oldest 216 s)
+  TUNNEL CUT + 221 s   tunnel DOWN   Kafka connected no    events made  4854   confirmed   427   on disk  4414 (oldest 221 s)
+  TUNNEL CUT + 226 s   tunnel DOWN   Kafka connected no    events made  4959   confirmed   427   on disk  4517 (oldest 226 s)
+  TUNNEL CUT + 231 s   tunnel DOWN   Kafka connected no    events made  5063   confirmed   427   on disk  4619 (oldest 231 s)
+  TUNNEL CUT + 237 s   tunnel DOWN   Kafka connected no    events made  5165   confirmed   427   on disk  4721 (oldest 236 s)
+  TUNNEL CUT + 242 s   tunnel DOWN   Kafka connected no    events made  5269   confirmed   427   on disk  4824 (oldest 241 s)
+  TUNNEL CUT + 247 s   tunnel DOWN   Kafka connected no    events made  5372   confirmed   427   on disk  4926 (oldest 246 s)
+  TUNNEL CUT + 252 s   tunnel DOWN   Kafka connected no    events made  5475   confirmed   427   on disk  5029 (oldest 251 s)
+  TUNNEL CUT + 257 s   tunnel DOWN   Kafka connected no    events made  5577   confirmed   427   on disk  5131 (oldest 257 s)
+  TUNNEL CUT + 262 s   tunnel DOWN   Kafka connected no    events made  5681   confirmed   427   on disk  5234 (oldest 262 s)
+  TUNNEL CUT + 268 s   tunnel DOWN   Kafka connected no    events made  5784   confirmed   427   on disk  5336 (oldest 267 s)
+  TUNNEL CUT + 273 s   tunnel DOWN   Kafka connected no    events made  5885   confirmed   427   on disk  5438 (oldest 272 s)
+  TUNNEL CUT + 278 s   tunnel DOWN   Kafka connected no    events made  5989   confirmed   427   on disk  5541 (oldest 277 s)
+  TUNNEL CUT + 283 s   tunnel DOWN   Kafka connected no    events made  6091   confirmed   427   on disk  5645 (oldest 282 s)
+  TUNNEL CUT + 288 s   tunnel DOWN   Kafka connected no    events made  6194   confirmed   427   on disk  5747 (oldest 287 s)
+  TUNNEL CUT + 293 s   tunnel DOWN   Kafka connected no    events made  6296   confirmed   427   on disk  5849 (oldest 292 s)
+  TUNNEL CUT + 298 s   tunnel DOWN   Kafka connected no    events made  6399   confirmed   427   on disk  5953 (oldest 298 s)
+  TUNNEL CUT + 304 s   tunnel DOWN   Kafka connected no    events made  6505   confirmed   427   on disk  6056 (oldest 303 s)
+  TUNNEL CUT + 315 s   tunnel DOWN   Kafka connected no    events made  6737   confirmed   427   on disk  6308 (oldest 315 s)
+  TUNNEL CUT + 321 s   tunnel DOWN   Kafka connected no    events made  6849   confirmed   427   on disk  6412 (oldest 321 s)
+  TUNNEL CUT + 326 s   tunnel DOWN   Kafka connected no    events made  6954   confirmed   427   on disk  6516 (oldest 326 s)
+  TUNNEL CUT + 331 s   tunnel DOWN   Kafka connected no    events made  7062   confirmed   427   on disk  6620 (oldest 331 s)
+  TUNNEL CUT + 337 s   tunnel DOWN   Kafka connected no    events made  7167   confirmed   427   on disk  6723 (oldest 336 s)
+  TUNNEL CUT + 342 s   tunnel DOWN   Kafka connected no    events made  7272   confirmed   427   on disk  6828 (oldest 341 s)
+  TUNNEL CUT + 347 s   tunnel DOWN   Kafka connected no    events made  7379   confirmed   427   on disk  6932 (oldest 347 s)
+  TUNNEL CUT + 353 s   tunnel DOWN   Kafka connected no    events made  7485   confirmed   427   on disk  7038 (oldest 352 s)
+  TUNNEL CUT + 358 s   tunnel DOWN   Kafka connected no    events made  7589   confirmed   427   on disk  7142 (oldest 357 s)
+  TUNNEL CUT + 363 s   tunnel DOWN   Kafka connected no    events made  7693   confirmed   427   on disk  7246 (oldest 362 s)
+  TUNNEL CUT + 368 s   tunnel DOWN   Kafka connected no    events made  7797   confirmed   427   on disk  7370 (oldest 367 s)
+  TUNNEL CUT + 373 s   tunnel DOWN   Kafka connected no    events made  7901   confirmed   427   on disk  7474 (oldest 373 s)
+  TUNNEL CUT + 379 s   tunnel DOWN   Kafka connected no    events made  8005   confirmed   427   on disk  7578 (oldest 378 s)
+  TUNNEL CUT + 384 s   tunnel DOWN   Kafka connected no    events made  8109   confirmed   427   on disk  7682 (oldest 383 s)
+  TUNNEL CUT + 389 s   tunnel DOWN   Kafka connected no    events made  8213   confirmed   427   on disk  7766 (oldest 388 s)
+  TUNNEL CUT + 395 s   tunnel DOWN   Kafka connected no    events made  8294   confirmed   427   on disk  7867 (oldest 392 s)
+  TUNNEL CUT + 401 s   tunnel DOWN   Kafka connected no    events made  8462   confirmed   427   on disk  8021 (oldest 402 s)
+  TUNNEL CUT + 407 s   tunnel DOWN   Kafka connected no    events made  8572   confirmed   427   on disk  8142 (oldest 407 s)
+  TUNNEL CUT + 412 s   tunnel DOWN   Kafka connected no    events made  8676   confirmed   427   on disk  8247 (oldest 412 s)
+  TUNNEL CUT + 417 s   tunnel DOWN   Kafka connected no    events made  8781   confirmed   427   on disk  8351 (oldest 418 s)
+  TUNNEL CUT + 423 s   tunnel DOWN   Kafka connected no    events made  8885   confirmed   427   on disk  8458 (oldest 423 s)
+  TUNNEL CUT + 428 s   tunnel DOWN   Kafka connected no    events made  8989   confirmed   427   on disk  8562 (oldest 427 s)
+  TUNNEL CUT + 433 s   tunnel DOWN   Kafka connected no    events made  9093   confirmed   427   on disk  8666 (oldest 433 s)
+  TUNNEL CUT + 438 s   tunnel DOWN   Kafka connected no    events made  9196   confirmed   427   on disk  8769 (oldest 437 s)
+  TUNNEL CUT + 443 s   tunnel DOWN   Kafka connected no    events made  9300   confirmed   427   on disk  8853 (oldest 443 s)
+  TUNNEL CUT + 448 s   tunnel DOWN   Kafka connected no    events made  9402   confirmed   427   on disk  8955 (oldest 448 s)
+  TUNNEL CUT + 454 s   tunnel DOWN   Kafka connected no    events made  9504   confirmed   427   on disk  9058 (oldest 453 s)
+  TUNNEL CUT + 459 s   tunnel DOWN   Kafka connected no    events made  9608   confirmed   427   on disk  9162 (oldest 458 s)
+  TUNNEL CUT + 464 s   tunnel DOWN   Kafka connected no    events made  9709   confirmed   427   on disk  9265 (oldest 463 s)
+  TUNNEL CUT + 469 s   tunnel DOWN   Kafka connected no    events made  9813   confirmed   427   on disk  9368 (oldest 468 s)
+  TUNNEL CUT + 474 s   tunnel DOWN   Kafka connected no    events made  9916   confirmed   427   on disk  9471 (oldest 474 s)
+  TUNNEL CUT + 479 s   tunnel DOWN   Kafka connected no    events made 10019   confirmed   427   on disk  9592 (oldest 478 s)
+  TUNNEL CUT + 485 s   tunnel DOWN   Kafka connected no    events made 10132   confirmed   427   on disk  9685 (oldest 484 s)
+  TUNNEL CUT + 490 s   tunnel DOWN   Kafka connected no    events made 10238   confirmed   427   on disk  9810 (oldest 491 s)
+  TUNNEL CUT + 496 s   tunnel DOWN   Kafka connected no    events made 10344   confirmed   427   on disk  9914 (oldest 496 s)
+  TUNNEL CUT + 501 s   tunnel DOWN   Kafka connected no    events made 10447   confirmed   427   on disk 10020 (oldest 500 s)
+  TUNNEL CUT + 506 s   tunnel DOWN   Kafka connected no    events made 10553   confirmed   427   on disk 10126 (oldest 505 s)
+  TUNNEL CUT + 511 s   tunnel DOWN   Kafka connected no    events made 10657   confirmed   427   on disk 10215 (oldest 511 s)
+  TUNNEL CUT + 516 s   tunnel DOWN   Kafka connected no    events made 10762   confirmed   427   on disk 10328 (oldest 516 s)
+  TUNNEL CUT + 522 s   tunnel DOWN   Kafka connected no    events made 10866   confirmed   427   on disk 10431 (oldest 522 s)
+  TUNNEL CUT + 527 s   tunnel DOWN   Kafka connected no    events made 10969   confirmed   427   on disk 10534 (oldest 527 s)
+  TUNNEL CUT + 532 s   tunnel DOWN   Kafka connected no    events made 11071   confirmed   427   on disk 10637 (oldest 532 s)
+  TUNNEL CUT + 537 s   tunnel DOWN   Kafka connected no    events made 11173   confirmed   427   on disk 10741 (oldest 537 s)
+  TUNNEL CUT + 542 s   tunnel DOWN   Kafka connected no    events made 11275   confirmed   427   on disk 10844 (oldest 542 s)
+  TUNNEL CUT + 547 s   tunnel DOWN   Kafka connected no    events made 11377   confirmed   427   on disk 10948 (oldest 547 s)
+  TUNNEL CUT + 552 s   tunnel DOWN   Kafka connected no    events made 11479   confirmed   427   on disk 11051 (oldest 553 s)
+  TUNNEL CUT + 557 s   tunnel DOWN   Kafka connected no    events made 11581   confirmed   427   on disk 11154 (oldest 557 s)
+  TUNNEL CUT + 562 s   tunnel DOWN   Kafka connected no    events made 11682   confirmed   427   on disk 11236 (oldest 562 s)
+  TUNNEL CUT + 568 s   tunnel DOWN   Kafka connected no    events made 11785   confirmed   427   on disk 11339 (oldest 567 s)
+  TUNNEL CUT + 573 s   tunnel DOWN   Kafka connected no    events made 11887   confirmed   427   on disk 11443 (oldest 572 s)
+  TUNNEL CUT + 578 s   tunnel DOWN   Kafka connected no    events made 11990   confirmed   427   on disk 11546 (oldest 577 s)
+  TUNNEL CUT + 583 s   tunnel DOWN   Kafka connected no    events made 12092   confirmed   427   on disk 11649 (oldest 582 s)
+  TUNNEL CUT + 588 s   tunnel DOWN   Kafka connected no    events made 12194   confirmed   427   on disk 11752 (oldest 588 s)
+  TUNNEL CUT + 593 s   tunnel DOWN   Kafka connected no    events made 12296   confirmed   427   on disk 11856 (oldest 593 s)
+  TUNNEL CUT + 598 s   tunnel DOWN   Kafka connected no    events made 12398   confirmed   427   on disk 11960 (oldest 598 s)
+  TUNNEL CUT + 603 s   tunnel DOWN   Kafka connected no    events made 12500   confirmed   427   on disk 12063 (oldest 603 s)
+
+[4/5] The restore: wg-quick up wg0  (the producer reconnects and sends what waited on its disk, oldest first)
+  restored   +   5 s   tunnel up     Kafka connected no    events made 12608   confirmed   427   on disk 12148 (oldest 608 s)   alert EdgeSiteUnreachable cleared
+  restored   +  13 s   tunnel up     Kafka connected no    events made 12697   confirmed   427   on disk 12270 (oldest 612 s)
+  restored   +  21 s   tunnel up     Kafka connected yes   events made 12880   confirmed   637   on disk 12243 (oldest 622 s)
+  restored   +  27 s   tunnel up     Kafka connected yes   events made 13011   confirmed  1637   on disk 11370 (oldest 593 s)
+  restored   +  32 s   tunnel up     Kafka connected yes   events made 13157   confirmed  7137   on disk  6514 (oldest 326 s)
+  restored   +  38 s   tunnel up     Kafka connected yes   events made 13264   confirmed 12637   on disk  1115 (oldest 56 s)
+  restored   +  43 s   tunnel up     Kafka connected yes   events made 13367   confirmed 13364   on disk     3 (oldest 0 s)
+  restored   +  48 s   tunnel up     Kafka connected yes   events made 13472   confirmed 13470   on disk     1 (oldest 0 s)
+  restored   +  53 s   tunnel up     Kafka connected yes   events made 13575   confirmed 13570   on disk     5 (oldest 0 s)
+  restored   +  59 s   tunnel up     Kafka connected yes   events made 13600   confirmed 13600   on disk     0 (oldest 0 s)   the disk is empty
+
+[5/5] The count: GET /runs/drill-1205-052313?expected=13600  (through the tunnel, with the login)
+      {"complete": true, "distinct_seq": 13600, "expected": 13600, "first_seq": 1, "last_seq": 13600, "missing_count": 0, "missing_first": [], "run_id": "drill-1205-052313", "stored": 13600, "unexpected_count": 0}
+
+WHAT HAPPENED
+  the tunnel was down for     604 seconds
+  alert EdgeSiteUnreachable  fired 23 s after the cut, and cleared 5 s after the restore
+  the probe said              TUNNEL: the gateway machine answers outside the tunnel, but nothing passes through it. Bring the tunnel up again: make tunnel-up
+  events made meanwhile       12072  (all kept on the edge disk; at the end of the outage 12063 waited there, the oldest for 603 s)
+  after the restore           handshake after 5 s, Kafka connection after 21 s, edge disk empty after 59 s
+  events made in the run      13600 of 13600
+  second copies dropped       4  (at-least-once sending: an event whose confirmation was lost is sent again, and stored once)
+  the cloud site holds        13600 of 13600 events, 0 missing
+
+CHECKS
+  ok        The tunnel was really cut   (after wg-quick down the WireGuard interface and its handshake were gone)
+  ok        The producer noticed that Kafka was gone   (its Kafka connection was lost 11 s after the cut)
+  ok        The probe pointed at the tunnel   (verdict: tunnel)
+  ok        The alert EdgeSiteUnreachable fired   (firing 23 s after the cut)
+  ok        Events made during the outage were kept on the edge disk   (12072 events were made between the last look before the cut and the restore; 12063 waited on the disk when it came back)
+  ok        Kafka confirmed nothing while the tunnel was down   (0 events were confirmed between 15 s after the cut and the restore)
+  ok        The tunnel came back and the producer reconnected   (handshake 5 s and Kafka connection 21 s after the restore)
+  ok        The edge disk emptied   (empty 59 s after the restore)
+  ok        The alert EdgeSiteUnreachable cleared again   (cleared 5 s after the restore)
+  ok        The cloud site holds every event, exactly once   (stored 13600 of 13600, missing 0)
+  ok        A second copy of an event was recognised and dropped, never stored twice   (the processor dropped 4 second copies (events sent again because a confirmation was lost))
+
+RESULT: PASS - the tunnel was down for 604 seconds, the edge kept every event on its disk, and after the restore the cloud site holds all 13600 events exactly once
