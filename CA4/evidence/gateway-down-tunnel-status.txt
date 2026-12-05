@@ -1,0 +1,11 @@
+NS=ca4 KUBECTL=kubectl TERRAFORM=terraform /Users/<user>/venv-ca4/bin/python scripts/edge.py status
+Edge site
+  containers:
+    ca4-edge-producer  Up 2 minutes
+    ca4-edge-wg  Up 12 hours (healthy)
+  tunnel handshake: 133 seconds ago
+  probe: GATEWAY OR INTERNET: the gateway machine does not answer even outside the tunnel. Check your internet connection, and that your public address did not change (make cluster-up updates the firewall).
+         gateway through the tunnel: no answer,  Kafka door through the tunnel: no answer,  gateway outside the tunnel: no answer
+  producer: connected to Kafka = NO, events made 3591, confirmed by Kafka 779, waiting on disk 2801 (oldest 140 s)
+  circuit breaker of the shipper: OPEN (3 or more failures in a row: only small trial batches are sent until Kafka confirms one)
+  run: gwdrill, 9000 events

@@ -1,0 +1,11 @@
+NS=ca4 KUBECTL=kubectl TERRAFORM=terraform /Users/<user>/venv-ca4/bin/python scripts/edge.py status
+Edge site
+  containers:
+    ca4-edge-producer  Up 5 minutes
+    ca4-edge-wg  Up 12 hours (healthy)
+  tunnel handshake: 113 seconds ago
+  probe: OK: the tunnel carries traffic and the Kafka door of the cloud site answers.
+         gateway through the tunnel: answers,  Kafka door through the tunnel: answers,  gateway outside the tunnel: answers
+  producer: connected to Kafka = yes, events made 6894, confirmed by Kafka 6892, waiting on disk 5 (oldest 0 s)
+  circuit breaker of the shipper: closed (normal)
+  run: gwdrill, 9000 events

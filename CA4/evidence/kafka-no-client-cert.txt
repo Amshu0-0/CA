@@ -1,0 +1,8 @@
+KAFKA DOOR: WITH AND WITHOUT A CLIENT CERTIFICATE  2026-12-05 05:53 UTC
+Both tries go through the tunnel to kafka.ca4.internal:30092 and check the broker's certificate against the CA of the stack.
+  with the laptop's client certificate: the TLS handshake finished on our side (TLSv1.3)
+  -> ACCEPTED (the broker kept the connection open and waited for a Kafka request)
+  without any client certificate: the TLS handshake finished on our side (TLSv1.3)
+  -> REFUSED ([SSL: SSLV3_ALERT_BAD_CERTIFICATE] ssl/tls alert bad certificate)
+
+RESULT: PASS - Kafka accepts the client that shows a certificate of the stack's CA and refuses the client that shows none
