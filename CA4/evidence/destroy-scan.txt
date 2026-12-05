@@ -1,0 +1,36 @@
+Destroy complete! Resources: 28 destroyed.
+Cloud site destroyed. (The laptop's WireGuard key pair and the SSH key are kept in .secrets/.)
+CA4 cleanup scan
+  time    : 2026-12-05 06:09 UTC
+  region  : us-east-2
+  tag     : Project=CS5287-CA4
+
+Created by this project (tagged Project=CS5287-CA4)
+  [none ] EC2 instances
+  [none ] EBS volumes
+  [none ] VPCs
+  [none ] Subnets
+  [none ] Security groups
+  [none ] Internet gateways
+  [none ] Route tables
+  [none ] Key pairs
+
+Anything else with that tag, in any AWS service
+  [none ] Tagged resources
+            (AWS's tag list names 19 items that do not exist any more. Asked for each one directly,
+             AWS says 'not found', so they are not left over; AWS removes such entries from its list by itself.
+
+Every kind of EC2 resource with that tag (asked of EC2, which needs no extra permission)
+  [none ] Tagged EC2 resources
+            (AWS's tag list names 18 items that do not exist any more. Asked for each one directly,
+             AWS says 'not found', so they are not left over; AWS removes such entries from its list by itself.
+
+Resources that cost money, tagged or not, in us-east-2
+  [none ] EC2 instances
+  [none ] EBS volumes
+  [none ] Elastic IP addresses
+  [none ] NAT gateways
+  [none ] Load balancers
+
+RESULT: CLEAN - nothing tagged Project=CS5287-CA4 is left, and no billable resources are running in us-east-2.
+        AWS's tag lists still name 19 deleted items; each was asked for directly and does not exist, so none of them is a leftover.
