@@ -1,0 +1,82 @@
+/Users/<user>/venv-ca4/bin/python scripts/verify_ca4.py
+The address plan (infra/config.yml)
+  ok    the cloud subnet lies inside the VPC
+  ok    VPC, tunnel range, edge network and the two ranges of k3s do not overlap
+  ok    both tunnel ends lie inside the tunnel range and are different
+  ok    the tunnel range is a /30 (two usable addresses: one per end)
+  ok    gateway, server and agents have different fixed addresses inside the subnet
+  ok    the node ports are in the Kubernetes range (30000-32767)
+
+The edge door of Kafka
+  ok    Kafka advertises the edge's name for it (kafka_name) and the node port
+  ok    the EXTERNAL listener exists and uses TLS
+  ok    Service kafka-external publishes the configured node port
+  ok    the node port keeps the caller's address (externalTrafficPolicy Local)
+  ok    the Kafka pod is pinned to the server node (the address that Kafka advertises)
+  ok    the node label that the pin needs is set by the k3s server role
+
+Names, not addresses (no host address of the cloud site is written in a manifest, a program or a script)
+  ok    kafka_name and api_name are host names (not IP addresses) and are different
+  ok    the certificate Job carries the same two names (EDGE_ACCESS_NAMES)
+  ok    the tunnel container's hosts entries lead both names to the server's address, from the environment
+  ok    no other service sets hosts (the producer shares the tunnel container's hosts file)
+  ok    the gateway's, the server's and the agents' addresses (10.20.1.5, 10.20.1.10, 10.20.1.11, 10.20.1.12) are written only in infra/config.yml and the documents
+
+Who may come in, and what may go out (NetworkPolicies, Prometheus)
+  ok    every NetworkPolicy has a unique name
+  ok    default-deny exists
+  ok    kafka-external-ingress lets in only the tunnel range, on port 9095
+  ok    prometheus-egress reaches the edge producer through the tunnel range
+  ok    Prometheus scrapes the edge producer at the tunnel address of the laptop
+  ok    the alert rules parse, EdgeSiteUnreachable exists, and EventsWaitingInKafka reads Kafka's own lag numbers (they exist when no processor pod is ready)
+  ok    bootstrap-egress names the cloud subnet
+  ok    26 NetworkPolicies (25 of CA3 and kafka-external-ingress)
+
+The REST API
+  ok    the REST node port equals rest_node_port
+  ok    REST_PORT equals the container port 8443
+
+The cloud code (Terraform and Ansible)
+  ok    the VPC route sends the tunnel range to the gateway
+  ok    the gateway machine does not check source and destination (it routes)
+  ok    the gateway has a fixed public address (Elastic IP)
+  ok    there are inbound rules to look at (the pattern found them)
+  ok    no inbound security rule is open to 0.0.0.0/0 (outbound is open, inbound never)
+  ok    the node ports are opened to the tunnel range only
+  ok    WireGuard listens on the configured UDP port, and only the admin address may send to it
+  ok    the Ansible playbook installs the gateway role
+  ok    the tunnel configuration carries the MTU and the TCP MSS clamp
+  ok    the kubeconfig points at the SSH forward port
+
+Images and versions
+  ok    every image of this project has the tag in VERSION
+
+Edge site
+  ok    the producer shares the network of the tunnel container
+  ok    the tunnel container has NET_ADMIN and nothing else added
+  ok    the edge network address has a default equal to edge_lan_cidr
+  ok    the producer image copies every program file it needs
+  ok    the processor image copies store.py and the REST image copies runs.py
+
+Monitoring
+  ok    the dashboard parses and its panel ids are unique
+  ok    the dashboard has the edge panels
+
+The documents agree with the code
+  ok    every alert points to a section of runbook.md that exists, by number and title
+  ok    every make command that the README, the runbook and the design page name is a target of the Makefile
+  ok    every file or folder that the README, the runbook and the design page name exists
+  ok    every link in the README, the runbook and the design page points to a file that exists (links that leave this folder are not checked)
+  ok    the README says how many NetworkPolicies there are, and it is right
+  ok    the spool limit and the time it holds, as the documents state them, are what the code says
+  ok    the circuit breaker, as the documents state it (failures in a row, the trial, the slow start), is what the code says
+  ok    every line that the Integrity Packet quotes is a line of its evidence file, every evidence file is listed in it, and its links lead to files (when the packet is in this folder)
+
+Nothing secret in the repository
+  ok    no private key, AWS access key or WireGuard private key is in a file
+  ok    .secrets/ is ignored by Git
+
+The saved evidence is safe to publish
+  ok    no text file of evidence/ holds a public address, an EC2 host name, an AWS id, a 12-digit number, a home folder path, or a key (68 files looked at)
+
+RESULT: PASS - 56 checks, every one agrees

@@ -60,7 +60,7 @@
   "marks": {
     "before_cut": {
       "phase": "warmup",
-      "t": 21.<12-digit-number>,
+      "t": 21,
       "tunnel": true,
       "connected": 1.0,
       "spool": 0.0,
@@ -179,7 +179,7 @@
     },
     {
       "phase": "warmup",
-      "t": 21.<12-digit-number>,
+      "t": 21,
       "tunnel": true,
       "connected": 1.0,
       "spool": 0.0,
@@ -304,7 +304,7 @@
       "tunnel": false,
       "connected": 0.0,
       "spool": 1309.0,
-      "oldest": 65.<12-digit-number>,
+      "oldest": 65,
       "created": 1739.0,
       "confirmed": 427.0,
       "sending": 1.0
@@ -443,7 +443,7 @@
     },
     {
       "phase": "outage",
-      "t": 133.<12-digit-number>,
+      "t": 133,
       "tunnel": false,
       "connected": 0.0,
       "spool": 2655.0,
@@ -806,7 +806,7 @@
     },
     {
       "phase": "outage",
-      "t": 303.<12-digit-number>,
+      "t": 303,
       "tunnel": false,
       "connected": 0.0,
       "spool": 6056.0,
@@ -828,7 +828,7 @@
     },
     {
       "phase": "outage",
-      "t": 320.<12-digit-number>,
+      "t": 320,
       "tunnel": false,
       "connected": 0.0,
       "spool": 6412.0,
@@ -1041,7 +1041,7 @@
       "tunnel": false,
       "connected": 0.0,
       "spool": 8458.0,
-      "oldest": 422.<12-digit-number>,
+      "oldest": 422,
       "created": 8885.0,
       "confirmed": 427.0,
       "sending": 1.0
@@ -1140,7 +1140,7 @@
       "tunnel": false,
       "connected": 0.0,
       "spool": 9368.0,
-      "oldest": 468.<12-digit-number>,
+      "oldest": 468,
       "created": 9813.0,
       "confirmed": 427.0,
       "sending": 1.0
@@ -1246,7 +1246,7 @@
     },
     {
       "phase": "outage",
-      "t": 521.<12-digit-number>,
+      "t": 521,
       "tunnel": false,
       "connected": 0.0,
       "spool": 10431.0,
@@ -1261,7 +1261,7 @@
       "tunnel": false,
       "connected": 0.0,
       "spool": 10534.0,
-      "oldest": 526.<12-digit-number>,
+      "oldest": 526,
       "created": 10969.0,
       "confirmed": 427.0,
       "sending": 1.0
@@ -1334,7 +1334,7 @@
     },
     {
       "phase": "outage",
-      "t": 562.<12-digit-number>,
+      "t": 562,
       "tunnel": false,
       "connected": 0.0,
       "spool": 11236.0,
@@ -1459,7 +1459,7 @@
       "tunnel": true,
       "connected": 1.0,
       "spool": 12243.0,
-      "oldest": 621.<12-digit-number>,
+      "oldest": 621,
       "created": 12880.0,
       "confirmed": 637.0,
       "sending": 1.0

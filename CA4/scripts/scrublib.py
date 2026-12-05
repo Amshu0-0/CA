@@ -8,6 +8,7 @@
 #   an EC2 host name (it holds the machine's public address)                            <ec2-host>
 #   an AWS resource id (i-..., vpc-..., sg-..., subnet-..., eni-..., and so on)         <aws-id>
 #   a 12-digit number (an AWS account number looks like this)                           <12-digit-number>
+#     (not the 12 digits after a decimal point: 21.123456789012 is a time and stays)
 #   the last four digits of the account number that the cleanup scan prints             account : ...<4-digits>
 #   a path into a home folder (/Users/name, /home/name, this computer's home folder)    /Users/<user>, /home/<user>, ~
 #   the name of this computer                                                           <computer>
@@ -26,7 +27,9 @@ EC2_HOST = re.compile(r"\bec2-(?:\d{1,3}-){3}\d{1,3}(?:\.[A-Za-z0-9.-]+)?")
 AWS_ID = re.compile(r"\b(?:i|vpc|sg|sgr|subnet|eni|eipalloc|eipassoc|rtb|rtbassoc|igw|nat|vol|ami|snap|acl|key|dopt|lt|pcx|vpce)-[0-9a-f]{8,17}\b")
 # The cleanup scan prints "account : ...1234", the last four digits of the AWS account number.
 ACCOUNT_DIGITS = re.compile(r"(\baccount\s*:\s*\.{3})\d{4}\b")
-TWELVE_DIGITS = re.compile(r"(?<!\d)\d{12}(?!\d)")
+# A number of exactly 12 digits. The digits after a decimal point are not one: a time such as 21.123456789012 (12 digits after the point)
+# is a measurement, not an account number, so a number that follows "digit." is left alone.
+TWELVE_DIGITS = re.compile(r"(?<!\d)(?<!\d\.)\d{12}(?!\d)")
 SECRET = re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|^\s*(?:PrivateKey|PresharedKey)\s*=\s*[A-Za-z0-9+/]{43}=\s*$", re.M)
 
 # The file types that evidence/ holds as text. Pictures and archives are not read.

@@ -69,6 +69,22 @@ def test_numbers_that_are_not_12_digits_stay():
         assert clean(text)[0] == text, text
 
 
+def test_twelve_digits_after_a_decimal_point_are_a_measurement_and_stay():
+    # Found on 5 December 2026: a drill report holds about a thousand times, and about one in a hundred has exactly 12 digits after the point.
+    for text in ('"t": 21.123456789012,', '"oldest": 0.123456789012', "[1.123456789012, 622.987654321098]", '"t": -5.123456789012', "21.1234567890123", "21.12345678901"):
+        cleaned, counts = clean(text)
+        assert cleaned == text, text
+        assert counts["12-digit numbers"] == 0, text
+
+
+def test_a_12_digit_number_is_still_replaced_next_to_a_decimal_point_or_a_dot():
+    assert clean("account 123456789012 and 7.5 s")[0] == "account <12-digit-number> and 7.5 s"
+    assert clean("arn:aws:iam::123456789012:root")[0] == "arn:aws:iam::<12-digit-number>:root"
+    assert clean("12.123456789012 then 123456789012")[0] == "12.123456789012 then <12-digit-number>"
+    assert clean("see.123456789012")[0] == "see.<12-digit-number>"
+    assert clean("123456789012.5")[0] == "<12-digit-number>.5"
+
+
 def test_the_name_of_a_home_folder_is_replaced():
     cleaned, counts = clean("NS=ca4 /Users/someone/venv-ca4/bin/python scripts/smoke-test.py and /home/someone/x")
     assert cleaned == "NS=ca4 /Users/<user>/venv-ca4/bin/python scripts/smoke-test.py and /home/<user>/x"
