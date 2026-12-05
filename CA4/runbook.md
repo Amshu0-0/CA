@@ -66,7 +66,7 @@ This is the section the alert `EdgeBacklogGrowing` points to (more than 500 even
 
 ## 5. Events arrive but are not stored
 
-This is the section the alert `CloudNotStoring` points to (the producer's events are confirmed by Kafka, but the processor stores nothing for a minute). The tunnel is not the problem; the cloud site is.
+This is the section that two alerts point to. `EventsWaitingInKafka`: more than 500 events have waited in Kafka for the processor for a minute, because the processor is down or restarting or MongoDB is down. It reads Kafka's own numbers, so it works when the processor has none: a processor that is not ready is not listed by its Service, and Prometheus then reads nothing from it. `CloudNotStoring`: the producer's events are confirmed by Kafka, but a processor that is running stores nothing for a minute. The tunnel is not the problem; the cloud site is.
 
 1. `make diagnose`: for each pod that is not ready, its state, its events and the end of its log.
 2. `make logs`: the end of the processor's log. "The batch was not stored" means MongoDB did not accept the records; look at MongoDB first (`kubectl -n ca4 describe pod mongo-0`).
@@ -109,7 +109,7 @@ After any fix, in this order:
 | bring it back | `make tunnel-up` |
 | see which alerts Prometheus has pending or firing (works while the tunnel is cut) | `make alerts` |
 | stop Kafka on purpose, and bring it back (the disk is kept; the producer keeps its events; the probe should say `CLOUD SITE`; after about a minute `EdgeBacklogGrowing`) | `make kafka-down`, `make kafka-up` |
-| stop MongoDB on purpose, and bring it back (the disk is kept; nothing is stored meanwhile; `CloudNotStoring` is the alert for it) | `make mongo-down`, `make mongo-up` |
+| stop MongoDB on purpose, and bring it back (the disk is kept; nothing is stored meanwhile; `make health` says DEGRADED; after about 2 minutes `EventsWaitingInKafka`) | `make mongo-down`, `make mongo-up` |
 | stop Prometheus, Loki and Grafana on purpose, and bring them back (the pipeline does not use them; `make alerts` fails meanwhile) | `make monitoring-down`, `make monitoring-up` |
 | start a new run of events | `make edge-run RUN=name TOTAL=6000 RATE=20` |
 | follow the producer's log | `make edge-logs` |

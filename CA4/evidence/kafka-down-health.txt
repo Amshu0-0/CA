@@ -1,0 +1,15 @@
+HEALTH  2026-12-04 21:53 CST   (each signal is taken from outside the thing it watches; none of them needs Prometheus or Grafana)
+
+  Edge containers              both running
+  Tunnel handshake             77 seconds ago
+  Where it breaks (probe)      CLOUD SITE: the tunnel works, the Kafka door does not answer
+  Producer, its own numbers    connected to Kafka: NO, 2792 events waiting on the edge disk, circuit breaker OPEN
+  REST API through the tunnel  not asked (the way to the cloud is not open)
+  Pipeline pods (ready/all)    kafka 0/0, mongo 1/1, processor 1/1, restapi 2/2
+  Monitoring pods (ready/all)  prometheus 1/1, grafana 1/1, loki 1/1, alloy 3/3, kafka-exporter 1/1, mongodb-exporter 1/1
+  Traffic through the tunnel   cloud to laptop (the cloud's data out, billed) 1015.8 KiB, laptop to cloud (free) 6.0 MiB
+
+VERDICT: DEGRADED - the pipeline still does its job and no event is lost, but not everything works:
+  - the tunnel works but the Kafka door of the cloud site does not answer: 2792 events wait on the edge disk, the oldest for 190 s, and none is lost. Look:  make diagnose
+  - the circuit breaker of the shipper is open: only small trial batches are sent until Kafka confirms one (it closes by itself)
+  - Kafka is not ready: the edge keeps its events on disk and sends them when Kafka is back (make kafka-up if you stopped it)

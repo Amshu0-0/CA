@@ -278,7 +278,7 @@ kafka-up: admin-up ; $(KUBECTL) -n $(NS) scale statefulset/kafka --replicas=1 &&
     echo "Kafka is UP again. The events on the edge disk are sent now, oldest first. Look: make tunnel-status, then make rest-demo for the count of the run"
 
 mongo-down: admin-up ; $(KUBECTL) -n $(NS) scale statefulset/mongo --replicas=0 && \
-    echo "MongoDB is DOWN (its disk is kept). Kafka keeps taking events and nothing is stored. Look: make status, and after about 2 minutes make alerts (CloudNotStoring is the alert for this). Bring it back: make mongo-up"
+    echo "MongoDB is DOWN (its disk is kept). Kafka keeps taking events and nothing is stored. Look: make status, and after about 2 minutes make alerts (EventsWaitingInKafka is the alert for this). Bring it back: make mongo-up"
 
 mongo-up: admin-up ; $(KUBECTL) -n $(NS) scale statefulset/mongo --replicas=1 && $(KUBECTL) -n $(NS) rollout status statefulset/mongo --timeout=420s && \
     echo "MongoDB is UP again. The processor stores what it missed and drops any second copy. Look: make rest-demo for the count of the run"

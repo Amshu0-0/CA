@@ -1,0 +1,15 @@
+NAME                                READY   STATUS      RESTARTS        AGE
+alloy-7cp8f                         1/1     Running     0               10h
+alloy-f5z5h                         1/1     Running     0               10h
+alloy-x7rzz                         1/1     Running     0               10h
+bootstrap-vlm4r                     0/1     Completed   0               10h
+grafana-6d75cb5b76-jn4jh            1/1     Running     0               10h
+kafka-0                             1/1     Running     0               29m
+kafka-exporter-666c9467b9-x9wnt     1/1     Running     3 (10h ago)     10h
+loki-c9f999bb5-w5fk8                1/1     Running     0               10h
+mongo-0                             1/1     Running     0               6m
+mongodb-exporter-6d459df995-ff6lk   1/1     Running     0               10h
+processor-6df8d86d5d-lzl2z          1/1     Running     6 (6m57s ago)   10h
+prometheus-7dc64dfd96-rxhc6         1/1     Running     0               10h
+restapi-94864588d-54jz2             1/1     Running     0               10h
+restapi-94864588d-879qq             1/1     Running     0               10h

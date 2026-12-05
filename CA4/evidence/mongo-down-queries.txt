@@ -1,0 +1,6 @@
+A, events per second that the edge sends:
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1796444275.323,"20.054545454545455"]}]}}
+B, processor numbers that Prometheus has now (empty means none):
+{"status":"success","data":{"resultType":"vector","result":[]}}
+C, events waiting in Kafka for the processor:
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1796444276.176,"6366"]}]}}

@@ -123,7 +123,7 @@ Single points of failure that are still in the design: the gateway, the k3s serv
 
 ## 9. Gaps I know about
 
-- **No alert reaches a person.** Prometheus evaluates `EdgeSiteUnreachable`, `EdgeBacklogGrowing` and `CloudNotStoring`, but there is no Alertmanager, so nothing sends a message. In the drill the alert is read from Prometheus's own API. A human in the loop means a person looking at Grafana or running `make alerts` or `make tunnel-status`.
+- **No alert reaches a person.** Prometheus evaluates `EdgeSiteUnreachable`, `EdgeBacklogGrowing`, `CloudNotStoring` and `EventsWaitingInKafka`, but there is no Alertmanager, so nothing sends a message. In the drill the alert is read from Prometheus's own API. A human in the loop means a person looking at Grafana or running `make alerts` or `make tunnel-status`.
 - **The monitoring runs in the cloud.** If the whole cloud site is gone, no alert fires. The probe on the laptop is the view from outside.
 - **It ran on a real cloud, but only once on each of two sites, on one network and one Mac.** README section 8 lists exactly what was and was not run.
 - **The hosts-file trick is the piece that depends on Docker.** The producer finds the names because it shares the tunnel container's network, and Docker shares that container's hosts file with it. It worked on both deployments on Docker Desktop for Mac; I did not try Linux or Windows. `make edge-up` checks it straight away and stops with a clear message if the names do not resolve.

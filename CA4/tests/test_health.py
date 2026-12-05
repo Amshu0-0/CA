@@ -60,6 +60,30 @@ def test_mongodb_down_is_degraded_and_the_rest_api_says_so():
     assert "MongoDB" in texts(findings) and "Kafka until MongoDB is back" in texts(findings)
 
 
+def test_mongodb_down_for_a_while_takes_the_rest_pods_out_of_service_and_the_text_does_not_say_that_storing_is_unaffected():
+    """What the hand test showed: after about 30 seconds Kubernetes stops sending traffic to the two REST pods (they are not ready without MongoDB), so the REST API
+    does not answer at all. The findings must say that MongoDB is the cause, and must not claim that storing is unaffected."""
+    pods = good()["pods"]
+    pods.update({"mongo": (0, 0), "processor": (0, 1), "restapi": (0, 2)})
+    verdict, findings = classify(good(rest_health=None, rest_ready=None, stored_samples=[None, None], pods=pods))
+    text = texts(findings)
+
+    assert verdict == DEGRADED
+    assert "out of service while MongoDB is down" in text and "MongoDB is not ready" in text and "no processor pod is ready" in text
+    assert "not affected" not in text, "with MongoDB down, storing IS affected"
+    assert "no REST API pod is ready" not in text, "the REST pods are explained by the MongoDB line"
+    assert len(findings) == 3
+
+
+def test_rest_pods_down_while_mongodb_is_up_still_says_that_storing_is_not_affected():
+    pods = good()["pods"]
+    pods["restapi"] = (0, 2)
+    verdict, findings = classify(good(rest_health=None, rest_ready=None, stored_samples=[None, None], pods=pods))
+
+    assert verdict == DEGRADED
+    assert "storing events is not affected" in texts(findings) and "no REST API pod is ready" in texts(findings)
+
+
 def test_monitoring_down_is_degraded_and_the_text_says_the_events_still_flow():
     pods = good()["pods"]
 
@@ -247,6 +271,30 @@ def test_the_report_says_so_when_the_stored_number_could_not_be_read_because_mon
     assert verdict == DEGRADED
     assert "could not be read (the REST API or MongoDB does not answer)" in "\n".join(lines)
     assert "None" not in "\n".join(lines)
+
+
+def test_the_report_says_no_answer_and_not_not_asked_when_the_rest_api_was_asked_and_did_not_answer():
+    """The hand test with MongoDB stopped: the probe said OK, so the REST API WAS asked, and nobody answered. The first version of the report called that
+    "not asked (the way to the cloud is not open)", which contradicted the finding below it."""
+    pods = good()["pods"]
+    pods.update({"mongo": (0, 0), "processor": (0, 1), "restapi": (0, 2)})
+    sig = good(rest_health=None, rest_ready=None, stored_samples=[None, None], pods=pods)
+    verdict, findings = classify(sig)
+    lines = []
+    healthlib.render(sig, verdict, findings, lambda text="": lines.append(text), "now")
+    report = "\n".join(lines)
+    assert "REST API through the tunnel  /health no answer, /ready no answer" in report
+    assert "not asked" not in report
+    assert "could not be read (the REST API or MongoDB does not answer)" in report
+
+
+def test_the_report_says_not_asked_when_the_way_to_the_cloud_is_closed():
+    for probe in ("tunnel", "cloud", "outside", None):
+        sig = good(probe=probe, rest_health=None, rest_ready=None, stored_samples=None, expect_growth=False)
+        verdict, findings = classify(sig)
+        lines = []
+        healthlib.render(sig, verdict, findings, lambda text="": lines.append(text), "now")
+        assert "not asked (the way to the cloud is not open)" in "\n".join(lines), probe
 
 
 def test_a_finished_producer_with_nothing_waiting_is_idle_and_not_reported_as_disconnected():

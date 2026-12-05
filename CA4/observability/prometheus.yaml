@@ -130,6 +130,19 @@ data:
             annotations:
               summary: "The edge sends events and Kafka confirms them, but nothing is stored in MongoDB"
               action: "Runbook: runbook.md, section 5 (Events arrive but are not stored). Run: make diagnose"
+
+          # Events wait in Kafka for the processor, for whatever reason: the processor is stuck, it is down, or MongoDB is down (the processor then stops
+          # without committing, and Kubernetes restarts it again and again). This rule reads Kafka's own numbers (kafka-exporter), which exist even when no
+          # processor pod does: while the processor is not ready, the Service processor-metrics lists no address, Prometheus has nothing to read from it, and
+          # CloudNotStoring above has no numbers to judge. The hand test with MongoDB off showed that (evidence/mongo-down-queries.txt).
+          - alert: EventsWaitingInKafka
+            expr: sum(kafka_consumergroup_lag{group="processor"}) > 500
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "More than 500 events wait in Kafka for the processor, for a minute: it is down, stuck, or MongoDB is down"
+              action: "Runbook: runbook.md, section 5 (Events arrive but are not stored). Run: make diagnose"
 ---
 apiVersion: apps/v1
 kind: Deployment

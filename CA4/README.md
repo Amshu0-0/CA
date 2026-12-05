@@ -225,7 +225,7 @@ CA4 extends the CA3 stack, which extended CA2. What CA3 changed from CA0 to CA2 
 | AWS firewall | the Kubernetes API and the REST node port open to the administrator's address | the API closed (an SSH forward instead); the node ports open to the tunnel range only; the WireGuard port open to the administrator's address | nothing is reachable from the internet except SSH and WireGuard |
 | Kubernetes API access | `kubectl` straight to port 6443 | `kubectl` through an SSH forward (`make admin-up`, started by the targets that need it) | the API is no longer open |
 | NetworkPolicies | 25 | 26 (`kafka-external-ingress`); Prometheus may reach `10.99.1.0/30` port 8001 | the door for the edge, and monitoring the edge |
-| Monitoring | the producers found by DNS | the edge producer is a static target through the tunnel; the alert rules `EdgeSiteUnreachable`, `EdgeBacklogGrowing` and `CloudNotStoring`; a dashboard row for the edge | the failure drill needs a signal |
+| Monitoring | the producers found by DNS | the edge producer is a static target through the tunnel; the alert rules `EdgeSiteUnreachable`, `EdgeBacklogGrowing`, `CloudNotStoring` and `EventsWaitingInKafka`; a dashboard row for the edge | the failure drill needs a signal |
 | Cloud site | three machines | three machines plus the gateway machine (WireGuard, an Elastic IP, a route in the VPC) | the cloud end of the tunnel |
 | Removed | the scaling test, the pod-deletion drill, the load generator and its autoscaler | not carried over (the processor's autoscaler stays) | CA4 has one failure drill: the tunnel |
 | Names | namespace `ca3`, images `ca3-*` | namespace `ca4`, images `ca4-*` | no old name in the logs |

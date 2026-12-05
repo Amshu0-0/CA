@@ -101,11 +101,17 @@ def classify(sig):
         if numbers is not None and numbers.get("producer_breaker_open") == 1:
             findings.append(("degraded", "the circuit breaker of the shipper is open: only small trial batches are sent until Kafka confirms one (it closes by itself)"))
 
+    pods = sig.get("pods")
+    mongo_down = pods is not None and pods.get("mongo", (0, 0))[0] < 1
+
     # The REST API, through the tunnel (only meaningful when the way is open).
     if edge and path_ok:
         health, ready = sig.get("rest_health"), sig.get("rest_ready")
 
-        if health != 200:
+        if health != 200 and mongo_down:
+            # Not ready without MongoDB: Kubernetes takes both REST pods out of service after about 30 seconds, so nothing answers on the node port.
+            findings.append(("degraded", "the REST API does not answer through the tunnel: its pods are out of service while MongoDB is down, so the data cannot be read"))
+        elif health != 200:
             findings.append(("degraded", "the REST API does not answer through the tunnel: the data cannot be read, storing events is not affected"))
         elif ready == 503:
             findings.append(("degraded", "the REST API is up but says MongoDB cannot be reached: events wait in Kafka until MongoDB is back"))
@@ -119,12 +125,13 @@ def classify(sig):
                                          f"({stored[0]} then {stored[1]}): the processor or MongoDB is stuck. Look:  make diagnose"))
 
     # Kubernetes: the pipeline, and the monitoring apart from it.
-    pods = sig.get("pods")
-
     if pods is None:
         findings.append(("unknown", "Kubernetes could not be asked (the SSH forward is closed or the cloud site is not there), so the pod checks were skipped. Try:  make admin-up"))
     else:
         for name in PIPELINE:
+            if name == "restapi" and mongo_down:
+                continue    # already explained by the MongoDB line: the REST pods are not ready without it
+
             if pods.get(name, (0, 0))[0] < 1:
                 findings.append(("degraded", PIPELINE_MEANING[name]))
 
@@ -217,7 +224,7 @@ def render(sig, verdict, findings, say, stamp, egress_line=None):
         rows.append(("Producer, its own numbers", f"connected to Kafka: {connection}, {waiting} events waiting on the edge disk, circuit breaker "
                      f"{'OPEN' if numbers.get('producer_breaker_open') == 1 else 'closed'}"))
 
-    if sig.get("rest_health") is None and sig.get("rest_ready") is None:
+    if sig.get("rest_health") is None and sig.get("rest_ready") is None and sig.get("probe") != "ok":
         rows.append(("REST API through the tunnel", "not asked (the way to the cloud is not open)"))
     else:
         rows.append(("REST API through the tunnel", f"/health {status(sig.get('rest_health'))}, /ready {status(sig.get('rest_ready'))}"))

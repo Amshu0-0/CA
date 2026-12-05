@@ -13,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+import packetlib
 import scrublib
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -104,7 +105,7 @@ def main():
     check("no other service sets hosts (the producer shares the tunnel container's hosts file)", "extra_hosts" not in edge_compose["services"]["producer"])
     cloud_hosts = [str(subnet[int(cfg["gateway_host_number"])]), server_ip] + [str(subnet[int(cfg["agent_first_host_number"]) + i]) for i in range(int(cfg["agent_count"]))]
     pattern = re.compile(r"(?<![0-9.])(" + "|".join(re.escape(a) for a in cloud_hosts) + r")(?![0-9])")
-    skipped = {"infra/config.yml", "scripts/verify_ca4.py", "README.md", "runbook.md", "design.md"}         # the plan itself and the documents about it
+    skipped = {"infra/config.yml", "scripts/verify_ca4.py", "README.md", "runbook.md", "design.md", "integritypacket.md", "ai-guidance-log.md"}         # the plan itself and the documents about it
     # What Terraform and Ansible write while they run. They hold the addresses by design (the state of the cloud site, the list of its machines), they are
     # not part of the project, and Git ignores them (.gitignore). The state and its backup stay on the laptop after "make destroy".
     written_by_the_tools = ("infra/terraform/terraform.tfstate", "infra/ansible/inventory.ini", "infra/ansible/known_hosts")
@@ -142,7 +143,10 @@ def main():
     producer_job = next(j for j in prometheus_config["scrape_configs"] if j["job_name"] == "producer")
     check("Prometheus scrapes the edge producer at the tunnel address of the laptop", producer_job["static_configs"][0]["targets"] == [f"{edge_ip}:8001"], str(producer_job))
     alerts = yaml.safe_load(config_map["data"]["alerts.yml"])
-    check("the alert rules parse and EdgeSiteUnreachable exists", "EdgeSiteUnreachable" in [r["alert"] for g in alerts["groups"] for r in g["rules"]])
+    rules = {r["alert"]: r for g in alerts["groups"] for r in g["rules"]}
+    check("the alert rules parse, EdgeSiteUnreachable exists, and EventsWaitingInKafka reads Kafka's own lag numbers (they exist when no processor pod is ready)",
+          "EdgeSiteUnreachable" in rules and "EventsWaitingInKafka" in rules and "kafka_consumergroup_lag" in rules["EventsWaitingInKafka"]["expr"]
+          and "processor_" not in rules["EventsWaitingInKafka"]["expr"])
     bootstrap_egress = next(p for p in policies if p["metadata"]["name"] == "bootstrap-egress")
     check("bootstrap-egress names the cloud subnet", str(subnet) in [t["ipBlock"]["cidr"] for t in bootstrap_egress["spec"]["egress"][0]["to"] if "ipBlock" in t])
     check("26 NetworkPolicies (25 of CA3 and kafka-external-ingress)", len(policies) == 26, str(len(policies)))
@@ -200,7 +204,7 @@ def main():
     headings = {(int(n), t.strip()) for n, t in re.findall(r"^## (\d+)\. (.+)$", runbook, flags=re.M)}
     pointers = re.findall(r"runbook\.md, section (\d+) \(([^)]+)\)", text("observability/prometheus.yaml"))
     missing = [f"section {n} ({t})" for n, t in pointers if (int(n), t) not in headings]
-    check("every alert points to a section of runbook.md that exists, by number and title", len(pointers) == 3 and not missing, "missing: " + ", ".join(missing) if missing else "the three alerts name three sections")
+    check("every alert points to a section of runbook.md that exists, by number and title", len(pointers) == 4 and not missing, "missing: " + ", ".join(missing) if missing else "the four alerts name their sections")
 
     targets = set(re.findall(r"^([a-z][a-z0-9-]*):", text("Makefile"), flags=re.M))
     named = set()
@@ -269,6 +273,10 @@ def main():
     lacking = [f"{doc}: {phrase}" for doc, content in (("README.md", readme), ("runbook.md", runbook), ("design.md", design)) for phrase in wanted_breaker if phrase not in content]
     check("the circuit breaker, as the documents state it (failures in a row, the trial, the slow start), is what the code says",
           bool(threshold and trial and steps) and not lacking, "; ".join(f"missing {x}" for x in lacking) if lacking else f"{words} failures, a trial of {trial}, then {', '.join(str(step) for step in steps[1:])}, then {full}")
+
+    packet = packetlib.check_documents(ROOT)
+    check("every line that the Integrity Packet quotes is a line of its evidence file, every evidence file is listed in it, and its links lead to files (when the packet is in this folder)",
+          packet is None or not packet[0], "; ".join(packet[0][:6]) if packet and packet[0] else (packet[1] if packet else "the packet is not in this folder yet"))
 
     print("\nNothing secret in the repository")
     secret_patterns = [r"-----BEGIN [A-Z ]*PRIVATE KEY-----", r"AKIA[0-9A-Z]{16}", r"^PrivateKey\s*=\s*[A-Za-z0-9+/]{43}=\s*$"]

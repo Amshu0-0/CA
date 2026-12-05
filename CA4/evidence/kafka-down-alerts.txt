@@ -1,0 +1,6 @@
+bash scripts/admin-tunnel.sh start
+The SSH forward is open already (127.0.0.1:16443 -> the Kubernetes API of the server).
+"alertname":"EdgeBacklogGrowing"
+"action":"Runbook: runbook.md, section 4 (Kafka not accepting events). It clears by itself when Kafka accepts events again."
+"summary":"More than 500 events wait on the edge disk for Kafka to confirm them"
+"state":"firing"

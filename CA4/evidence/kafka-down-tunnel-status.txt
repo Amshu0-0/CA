@@ -1,0 +1,11 @@
+NS=ca4 KUBECTL=kubectl TERRAFORM=terraform /Users/<user>/venv-ca4/bin/python scripts/edge.py status
+Edge site
+  containers:
+    ca4-edge-producer  Up 3 minutes
+    ca4-edge-wg  Up 9 hours (healthy)
+  tunnel handshake: 76 seconds ago
+  probe: CLOUD SITE: the tunnel works, but the Kafka door does not answer. Check the k3s server and the kafka pod (make status).
+         gateway through the tunnel: answers,  Kafka door through the tunnel: no answer,  gateway outside the tunnel: answers
+  producer: connected to Kafka = NO, events made 3000, confirmed by Kafka 208, waiting on disk 2792 (oldest 190 s)
+  circuit breaker of the shipper: OPEN (3 or more failures in a row: only small trial batches are sent until Kafka confirms one)
+  run: kdrill, 3000 events
