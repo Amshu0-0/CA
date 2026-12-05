@@ -106,6 +106,11 @@ def pod_names(items):
     return sorted(p["metadata"]["name"] for p in items)
 
 
+# "1 processor pod", "2 processor pods": the count with its noun, in the plural unless the count is one.
+def plural(count, noun):
+    return str(count) + " " + noun + ("" if count == 1 else "s")
+
+
 # Why the stack cannot be tested right now. An empty list means that everything is running.
 def stack_problems():
     problems = []

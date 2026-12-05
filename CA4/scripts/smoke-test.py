@@ -55,7 +55,7 @@ try:
 
     topic = lib.config_value("pipeline-config", "KAFKA_TOPIC")
     group = lib.config_value("processor-config", "CONSUMER_GROUP")
-    say("kafka-0 and mongo-0 are ready; " + str(ready_count("processor")) + " processor pod and " + str(ready_count("restapi")) + " REST API pods are ready")
+    say("kafka-0 and mongo-0 are ready; " + lib.plural(ready_count("processor"), "processor pod") + " and " + lib.plural(ready_count("restapi"), "REST API pod") + " are ready")
 
     # The REST step (and the default sender) use the edge containers: the REST API is reachable only through the tunnel.
     if not lib.edge_running():

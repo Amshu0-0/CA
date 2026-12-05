@@ -579,7 +579,7 @@ def cmd_health(args):
     verdict, findings = healthlib.classify(sig)
     traffic = transfer_numbers() if sig["edge_running"] else None
     healthlib.render(sig, verdict, findings, say, datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z"),
-                     egress_line=healthlib.egress_sentence(*traffic) if traffic else None)
+                     egress_line=healthlib.egress_row(*traffic) if traffic else None)
 
     if args.save:
         path = ROOT / args.save
@@ -603,9 +603,10 @@ def cmd_egress(args):
 
     received, sent = traffic
     say("Traffic through the tunnel since it was last brought up (WireGuard's counters, read on this laptop; they start again at zero when the tunnel is brought up again)")
-    say(f"  cloud site -> laptop  {healthlib.human_bytes(received):>10}   data OUT of AWS to the internet: the direction AWS bills (the REST answers and the acknowledgements)")
+    say(f"  cloud site -> laptop  {healthlib.human_bytes(received):>10}   data OUT of AWS to the internet: the direction AWS bills (the acknowledgements, the REST answers, and what Prometheus asks the producer)")
     say(f"  laptop -> cloud site  {healthlib.human_bytes(sent):>10}   data INTO AWS: free (the events themselves, and what Prometheus reads from the producer)")
-    say("  " + healthlib.egress_sentence(received, sent))
+    share = healthlib.egress_share(received, sent)
+    say("  " + share[0].upper() + share[1:] + ".")
     say("  Kafka is in one site only, so no broker traffic crosses the boundary. Why this is small, and what would make it large: design.md section 5.")
 
     if args.save:

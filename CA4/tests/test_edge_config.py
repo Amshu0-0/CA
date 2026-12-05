@@ -169,3 +169,9 @@ def test_the_names_check_gives_up_with_a_sentence_when_nothing_answers(monkeypat
     monkeypatch.setattr(edge.time, "sleep", lambda seconds: None)
     ok, lines = edge.names_lead_to_server(tries=2)
     assert not ok and lines == ["(the producer container did not answer)"]
+
+
+def test_the_smoke_test_counts_pods_in_the_plural_unless_there_is_one():
+    assert ca4lib.plural(1, "processor pod") == "1 processor pod"
+    assert ca4lib.plural(2, "processor pod") == "2 processor pods"
+    assert ca4lib.plural(0, "REST API pod") == "0 REST API pods"

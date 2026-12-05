@@ -283,12 +283,21 @@ def human_bytes(count):
     return f"{count} bytes"
 
 
-def egress_sentence(received, sent, price_per_gb=0.09):
-    """One sentence about the traffic that the WireGuard counters of the laptop saw. 'received' here is what the CLOUD SITE SENT (billed by AWS as data
-    out to the internet); 'sent' is what the cloud site RECEIVED (free)."""
+def egress_row(received, sent):
+    """The traffic as one short row of make health. 'received' here is what the CLOUD SITE SENT (billed by AWS as data out to the internet); 'sent' is what
+    the cloud site RECEIVED (free)."""
+    return f"cloud to laptop (the cloud's data out, billed) {human_bytes(received)}, laptop to cloud (free) {human_bytes(sent)}"
+
+
+def egress_share(received, sent, price_per_gb=0.09):
+    """How much of the traffic is the billed direction, and what that would cost at the price of AWS's example if none of the free allowance were left."""
     total = received + sent
     share = (100.0 * received / total) if total else 0.0
     cost = received / (1000 ** 3) * price_per_gb
 
-    return (f"cloud to laptop (the cloud's data out, billed) {human_bytes(received)}, laptop to cloud (free) {human_bytes(sent)}; the billed direction is {share:.0f} percent "
-            f"of the traffic, about ${cost:.6f} at ${price_per_gb:.2f} per GB if none of the free allowance were left")
+    return f"the billed direction is {share:.0f} percent of the traffic, about ${cost:.6f} at ${price_per_gb:.2f} per GB if none of the free allowance were left"
+
+
+def egress_sentence(received, sent, price_per_gb=0.09):
+    """The row and the share in one sentence."""
+    return egress_row(received, sent) + "; " + egress_share(received, sent, price_per_gb)

@@ -397,6 +397,22 @@ def test_make_egress_prints_both_directions(monkeypatch, tmp_path, capsys):
     assert "cloud site -> laptop" in out and "21.0 KiB" in out and "laptop -> cloud site" in out and "125.0 KiB" in out
 
 
+def test_make_egress_prints_each_number_once_and_the_share_as_a_sentence(monkeypatch, tmp_path, capsys):
+    fake_world(monkeypatch, tmp_path)
+    run_health(monkeypatch, ["egress"])
+    out = capsys.readouterr().out
+    assert out.count("21.0 KiB") == 1 and out.count("125.0 KiB") == 1
+    assert "The billed direction is 14 percent of the traffic, about $0.000002 at $0.09 per GB" in out
+
+
+def test_make_health_prints_the_traffic_as_a_short_row(monkeypatch, tmp_path, capsys):
+    fake_world(monkeypatch, tmp_path)
+    run_health(monkeypatch, ["health"])
+    out = capsys.readouterr().out
+    row = [line for line in out.splitlines() if "Traffic through the tunnel" in line][0]
+    assert "21.0 KiB" in row and "125.0 KiB" in row and "percent" not in row
+
+
 def test_make_egress_says_what_to_do_when_the_tunnel_has_no_counters(monkeypatch, tmp_path, capsys):
     fake_world(monkeypatch, tmp_path, transfer="")
 
