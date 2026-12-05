@@ -4,6 +4,8 @@
 
 **Demo video:** https://youtu.be/q9CzaNYIVP4
 
+**Integrity Packet:** [`integritypacket.md`](integritypacket.md) (what I claim, the evidence for each claim, the assumptions, the failures that I found and fixed, the risks that remain). **AI guidance log:** [`ai-guidance-log.md`](ai-guidance-log.md) (each piece of the AI's advice with the official page to read, what was tested and what was not, and where the AI was wrong).
+
 CS5287 Cloud Computing, CA4 (Multi-Hybrid Cloud, individual). CA3 ran the whole pipeline in one Kubernetes cluster on AWS. CA4 splits it into two sites. The **cloud site** is that cluster (k3s on AWS: Kafka, the processor, MongoDB, the REST API, and the monitoring). The **edge site** is a laptop with Docker, and it runs the producer. One site-to-site **WireGuard** tunnel joins them.
 
 The point of CA4 is what happens when the tunnel breaks. The producer writes every event to a spool on the laptop's disk first and removes it only after Kafka has confirmed it. While the tunnel is down the producer keeps making events and keeps them on disk; when the tunnel is back it sends them, oldest first. Every event has a name (`run name` + number), MongoDB keeps one document per name, and the REST API can answer "did every event of this run arrive, exactly once?" with `GET /runs/<run>?expected=N`. The failure drill (`make drill-tunnel`) cuts the tunnel for minutes and checks that answer. Everything is code in this folder; nothing is created by hand.
@@ -19,6 +21,7 @@ The point of CA4 is what happens when the tunnel breaks. The producer writes eve
 | One failure drill, with a video of at most 4 minutes, and a runbook (failure recovery in sections 1 to 9, bring-up in section 10, tear-down in section 11) | section 5 and [`runbook.md`](runbook.md) |
 | Architecture diagram with CIDRs, gateways and tunnels | section 1 |
 | Deviations from CA2 | section 7 |
+| Integrity Packet, with the AI guidance log | [`integritypacket.md`](integritypacket.md) and [`ai-guidance-log.md`](ai-guidance-log.md) |
 
 ## 1. Architecture
 
@@ -238,7 +241,7 @@ CA4 extends the CA3 stack, which extended CA2. What CA3 changed from CA0 to CA2 
 
 - the unit tests: the spool (order, restart, the limit, the same event twice), the retries (pauses, a new connection, lost confirmations, the circuit breaker and its slow start), the duplicate rule against an in-memory MongoDB, the run count, the key code against the RFC 7748 test vectors, the certificates (names, signature), the edge configuration, the probe's verdicts, the verdicts of `make health` and the egress numbers, the clean-up of the evidence (what it replaces and what it leaves alone), the check that the Kafka door refuses a client without a certificate (against a made-up door that demands one and a door that does not), and the failure drill itself against a made-up edge and cloud (a clock that only moves when the drill sleeps);
 - one test runs the whole edge path (spool, a Kafka that fails and loses confirmations, the processor's rule, the run count) and requires `complete: true`;
-- `make verify` checks facts across files: section 1's ranges and ports, the firewall rules (nothing open to `0.0.0.0/0`), the policies, the images and their tags, the certificates' names, the dashboard, that nothing secret is in a file, and that the README and the runbook name only commands and files that exist;
+- `make verify` checks facts across files: section 1's ranges and ports, the firewall rules (nothing open to `0.0.0.0/0`), the policies, the images and their tags, the certificates' names, the dashboard, that nothing secret is in a file, that the README and the runbook name only commands and files that exist, and, when the Integrity Packet is in the folder, that every line it quotes is a line of the evidence file it names, that every file of `evidence/` is listed in it and that its links lead to files;
 - the programs were also tested by breaking them on purpose (a changed rule must make a test fail), and the Docker Compose file, the Ansible syntax and the Makefile were parsed.
 
 **Run on the real sites** (the first site on 1 December 2026, the second from a clean clone on 2 December 2026, the third on 4 December 2026; one Mac, one network): Terraform (`fmt`, `validate`, `plan`, `apply`: 28 resources, three times), Ansible on the four machines (its second run changes nothing), the Docker builds and containers, WireGuard (Docker Desktop's kernel has it: the log says `wg0 is up (kernel)`, saved in `evidence/wireguard-mode.txt`), Kafka's EXTERNAL listener with the two names in its certificate, Docker sharing the tunnel container's hosts file with the producer, the NetworkPolicy with an `ipBlock` in front of a node port (the tunnel's addresses get in), the SSH forward script, the GitHub workflows, Prometheus reading the edge through the tunnel, and the failure drill (on all three sites). The way a person does it by hand was run once on the second site: `make tunnel-down`, `make tunnel-status`, the same question to Prometheus that `make alerts` asks (the alert said `firing` while the tunnel was cut), `make tunnel-up`, and `make rest-demo`, which showed the run complete (1,800 of 1,800). Measured: `make deploy` took 4 minutes 58 seconds from a clean clone (the second site) and 4 minutes 10 seconds on the third site.
@@ -278,6 +281,7 @@ CA4 extends the CA3 stack, which extended CA2. What CA3 changed from CA0 to CA2 
 ```
 CA4/
   README.md, runbook.md, design.md   this file; what a person does when the connection breaks; the options, the choice and what it costs
+  integritypacket.md, ai-guidance-log.md   the claims with their evidence, the assumptions, the failures and the risks; the AI's advice, what was tested and where it was wrong
   Makefile                every command (make help)
   VERSION                 the version of the three images
   infra/                  config.yml (every parameter), terraform/ (VPC, route, firewall, machines, gateway), ansible/ (k3s, the WireGuard gateway)
