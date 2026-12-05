@@ -2,6 +2,8 @@
 
 ## Overview
 
+**Demo video:** https://youtu.be/q9CzaNYIVP4
+
 CS5287 Cloud Computing, CA4 (Multi-Hybrid Cloud, individual). CA3 ran the whole pipeline in one Kubernetes cluster on AWS. CA4 splits it into two sites. The **cloud site** is that cluster (k3s on AWS: Kafka, the processor, MongoDB, the REST API, and the monitoring). The **edge site** is a laptop with Docker, and it runs the producer. One site-to-site **WireGuard** tunnel joins them.
 
 The point of CA4 is what happens when the tunnel breaks. The producer writes every event to a spool on the laptop's disk first and removes it only after Kafka has confirmed it. While the tunnel is down the producer keeps making events and keeps them on disk; when the tunnel is back it sends them, oldest first. Every event has a name (`run name` + number), MongoDB keeps one document per name, and the REST API can answer "did every event of this run arrive, exactly once?" with `GET /runs/<run>?expected=N`. The failure drill (`make drill-tunnel`) cuts the tunnel for minutes and checks that answer. Everything is code in this folder; nothing is created by hand.

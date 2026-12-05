@@ -1,0 +1,5 @@
+Traffic through the tunnel since it was last brought up (WireGuard's counters, read on this laptop; they start again at zero when the tunnel is brought up again)
+  cloud site -> laptop     1.8 MiB   data OUT of AWS to the internet: the direction AWS bills (the REST answers and the acknowledgements)
+  laptop -> cloud site     4.9 MiB   data INTO AWS: free (the events themselves, and what Prometheus reads from the producer)
+  cloud to laptop (the cloud's data out, billed) 1.8 MiB, laptop to cloud (free) 4.9 MiB; the billed direction is 27 percent of the traffic, about $0.000168 at $0.09 per GB if none of the free allowance were left
+  Kafka is in one site only, so no broker traffic crosses the boundary. Why this is small, and what would make it large: design.md section 5.

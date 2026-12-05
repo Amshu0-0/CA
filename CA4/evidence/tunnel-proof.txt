@@ -1,0 +1,44 @@
+TUNNEL PROOF  2026-12-04 18:25 UTC
+Connectivity model: site-to-site WireGuard tunnel, edge laptop <-> cloud gateway (UDP 51820).
+
+1. The tunnel, seen from the laptop (docker exec ca4-edge-wg wg show wg0) - no private key is shown
+   interface: wg0
+     public key: DVeLUoachsxhPlFYK9pBb/plE0MpCgzlUIdPD4ewsC8=
+     private key: (hidden)
+     listening port: 42873
+   
+   peer: 6kN4Zay8o98Akyg+YTVdPNjExePEiGGwi8TuDTpLc00=
+     endpoint: <gateway-public-ip>:51820
+     allowed ips: 10.99.1.1/32, 10.20.1.0/24
+     latest handshake: 2 seconds ago
+     transfer: 20.99 KiB received, 125.35 KiB sent
+     persistent keepalive: every 25 seconds
+
+2. Which addresses use the tunnel (ip route inside the edge network): only the gateway and the cloud subnet
+   default via 10.30.0.1 dev eth0 
+   10.20.1.0/24 dev wg0 scope link 
+   10.30.0.0/24 dev eth0 proto kernel scope link src 10.30.0.2 
+   10.99.1.0/30 dev wg0 proto kernel scope link src 10.99.1.2
+
+3. Where does the connection break, if it does? (the probe; make tunnel-status runs it too)
+   OK: the tunnel carries traffic and the Kafka door of the cloud site answers.
+   {"gateway_tunnel": true, "kafka_door": true, "gateway_outside": true}
+
+4. Mutual TLS through the tunnel to the Kafka door kafka.ca4.internal:30092 (the name leads to 10.20.1.10, from the hosts file of the tunnel container)
+   name kafka.ca4.internal leads to 10.20.1.10
+   TLS handshake ok: TLSv1.3, TLS_AES_256_GCM_SHA384
+   server certificate (checked against the CA of the stack) names: kafka, kafka.ca4, kafka.ca4.svc, kafka.ca4.svc.cluster.local, kafka-headless.ca4.svc.cluster.local, kafka-0.kafka-headless.ca4.svc.cluster.local, localhost, kafka.ca4.internal, api.ca4.internal, 127.0.0.1
+   the laptop showed its own client certificate: Kafka accepts only clients that the stack CA signed
+
+5. The REST API through the tunnel (HTTPS; the login is read with kubectl and is not printed)
+   GET /health   without login -> 200 {"status":"ok"}
+   GET /stats    with login    -> 200 {"collection":"flows","database":"ca4","documents":73}
+
+6. The same cloud addresses from this computer OUTSIDE the tunnel (they must NOT answer; only SSH and the WireGuard UDP port are open to the internet)
+   server  Kubernetes API  6443                                   no answer (closed or filtered)   as expected
+   server  REST node port  30080                                  no answer (closed or filtered)   as expected
+   server  Kafka node port 30092                                  no answer (closed or filtered)   as expected
+   gateway Kafka node port (not there)                            no answer (closed or filtered)   as expected
+   server  SSH 22 (administration, from the admin address only)   answers                          as expected
+
+RESULT: PASS - the tunnel carries traffic, TLS and the REST API work through it, and nothing else reaches the cloud site from outside

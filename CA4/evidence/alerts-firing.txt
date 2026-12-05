@@ -1,0 +1,6 @@
+bash scripts/admin-tunnel.sh start
+The SSH forward is open already (127.0.0.1:16443 -> the Kubernetes API of the server).
+"alertname":"EdgeSiteUnreachable"
+"action":"Runbook: runbook.md, section 3 (Tunnel down). The edge keeps its events on disk, nothing is lost. Run: make tunnel-status"
+"summary":"The edge site cannot be reached through the WireGuard tunnel"
+"state":"firing"

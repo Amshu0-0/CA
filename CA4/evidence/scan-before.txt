@@ -1,0 +1,32 @@
+/Users/<user>/venv-ca4/bin/python scripts/cleanup-scan.py 
+CA4 cleanup scan
+  time    : 2026-12-05 00:59 UTC
+  region  : us-east-2
+  tag     : Project=CS5287-CA4
+
+Created by this project (tagged Project=CS5287-CA4)
+  [FOUND] EC2 instances (4)
+  [FOUND] EBS volumes (4)
+  [FOUND] VPCs (1)
+  [FOUND] Subnets (1)
+  [FOUND] Security groups (3)
+  [FOUND] Internet gateways (1)
+  [FOUND] Route tables (1)
+  [FOUND] Key pairs (1)
+
+Anything else with that tag, in any AWS service
+  [FOUND] Tagged resources (31)
+
+Every kind of EC2 resource with that tag (asked of EC2, which needs no extra permission)
+  [FOUND] Tagged EC2 resources (31)
+
+Resources that cost money, tagged or not, in us-east-2
+  [FOUND] EC2 instances (4)
+  [FOUND] EBS volumes (4)
+  [FOUND] Elastic IP addresses (1)
+  [none ] NAT gateways
+  [none ] Load balancers
+
+RESULT: LEFTOVERS FOUND - the resources listed above are still in AWS.
+        While the cluster exists, that is expected. After "make cluster-down" it is not: run it again, then scan again.
+make: *** [scan] Error 1

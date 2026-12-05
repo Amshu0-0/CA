@@ -1,0 +1,98 @@
+FAILURE DRILL: the WireGuard tunnel is cut  2026-12-05 01:50 UTC
+Edge laptop <-> cloud gateway (UDP 51820). The producer on the laptop keeps its events on disk while the tunnel is down.
+
+Run drill-1205-015024: 5200 events at 20 per second. The tunnel is cut after 20 s and stays down for 180 s.
+
+[1/5] Ready?
+      both edge containers run, the stack is ready, the tunnel has a fresh handshake, the probe says OK
+
+[2/5] Warm-up: a new run starts and events flow through the tunnel
+Edge configuration written to .secrets/edge/:
+  tunnel   10.99.1.2 (this laptop)  <->  10.99.1.1 (gateway) at <gateway-public-ip>:51820, MTU 1380
+  Kafka    kafka.ca4.internal:30092 through the tunnel, mutual TLS, client certificate of the Secret kafka-client-producer
+  names    kafka.ca4.internal and api.ca4.internal lead to 10.20.1.10 (hosts entries of the tunnel container, from infra/config.yml)
+  run      drill-1205-015024: 5200 events at 20 per second
+The producer was restarted with the new run. Watch it with:  make tunnel-status
+  warm-up    +   0 s   tunnel up     Kafka connected no    events made     2   confirmed     0   on disk     0 (oldest 0 s)
+  warm-up    +   5 s   tunnel up     Kafka connected yes   events made   104   confirmed    99   on disk     1 (oldest 0 s)
+  warm-up    +  10 s   tunnel up     Kafka connected yes   events made   210   confirmed   209   on disk     0 (oldest 0 s)
+  warm-up    +  16 s   tunnel up     Kafka connected yes   events made   312   confirmed   311   on disk     0 (oldest 0 s)
+  warm-up    +  21 s   tunnel up     Kafka connected yes   events made   418   confirmed   414   on disk     1 (oldest 0 s)
+  warm-up    +  22 s   tunnel up     Kafka connected yes   events made   433   confirmed   430   on disk     0 (oldest 0 s)   last look before the cut
+
+[3/5] The cut: wg-quick down wg0  (the tunnel stays down for 180 seconds; the producer keeps running)
+  TUNNEL CUT +   5 s   tunnel DOWN   Kafka connected yes   events made   540   confirmed   436   on disk    84 (oldest 4 s)
+  TUNNEL CUT +  11 s   tunnel DOWN   Kafka connected no    events made   653   confirmed   436   on disk   205 (oldest 10 s)   probe: tunnel
+  TUNNEL CUT +  23 s   tunnel DOWN   Kafka connected no    events made   894   confirmed   436   on disk   445 (oldest 22 s)
+  TUNNEL CUT +  28 s   tunnel DOWN   Kafka connected no    events made  1007   confirmed   436   on disk   567 (oldest 28 s)   ALERT EdgeSiteUnreachable FIRING
+  TUNNEL CUT +  34 s   tunnel DOWN   Kafka connected no    events made  1119   confirmed   436   on disk   668 (oldest 33 s)
+  TUNNEL CUT +  39 s   tunnel DOWN   Kafka connected no    events made  1222   confirmed   436   on disk   769 (oldest 38 s)
+  TUNNEL CUT +  44 s   tunnel DOWN   Kafka connected no    events made  1324   confirmed   436   on disk   869 (oldest 43 s)
+  TUNNEL CUT +  49 s   tunnel DOWN   Kafka connected no    events made  1426   confirmed   436   on disk   990 (oldest 50 s)
+  TUNNEL CUT +  55 s   tunnel DOWN   Kafka connected no    events made  1537   confirmed   436   on disk  1092 (oldest 55 s)
+  TUNNEL CUT +  60 s   tunnel DOWN   Kafka connected no    events made  1640   confirmed   436   on disk  1192 (oldest 60 s)
+  TUNNEL CUT +  65 s   tunnel DOWN   Kafka connected no    events made  1742   confirmed   436   on disk  1294 (oldest 65 s)
+  TUNNEL CUT +  70 s   tunnel DOWN   Kafka connected no    events made  1845   confirmed   436   on disk  1397 (oldest 70 s)
+  TUNNEL CUT +  76 s   tunnel DOWN   Kafka connected no    events made  1958   confirmed   436   on disk  1504 (oldest 75 s)
+  TUNNEL CUT +  81 s   tunnel DOWN   Kafka connected no    events made  2063   confirmed   436   on disk  1625 (oldest 81 s)
+  TUNNEL CUT +  87 s   tunnel DOWN   Kafka connected no    events made  2171   confirmed   436   on disk  1727 (oldest 86 s)
+  TUNNEL CUT +  92 s   tunnel DOWN   Kafka connected no    events made  2274   confirmed   436   on disk  1829 (oldest 91 s)
+  TUNNEL CUT +  97 s   tunnel DOWN   Kafka connected no    events made  2377   confirmed   436   on disk  1930 (oldest 96 s)
+  TUNNEL CUT + 102 s   tunnel DOWN   Kafka connected no    events made  2478   confirmed   436   on disk  2031 (oldest 102 s)
+  TUNNEL CUT + 107 s   tunnel DOWN   Kafka connected no    events made  2580   confirmed   436   on disk  2132 (oldest 107 s)
+  TUNNEL CUT + 112 s   tunnel DOWN   Kafka connected no    events made  2683   confirmed   436   on disk  2234 (oldest 112 s)
+  TUNNEL CUT + 117 s   tunnel DOWN   Kafka connected no    events made  2785   confirmed   436   on disk  2336 (oldest 117 s)
+  TUNNEL CUT + 122 s   tunnel DOWN   Kafka connected no    events made  2887   confirmed   436   on disk  2437 (oldest 122 s)
+  TUNNEL CUT + 128 s   tunnel DOWN   Kafka connected no    events made  2989   confirmed   436   on disk  2539 (oldest 127 s)
+  TUNNEL CUT + 133 s   tunnel DOWN   Kafka connected no    events made  3095   confirmed   436   on disk  2641 (oldest 132 s)
+  TUNNEL CUT + 138 s   tunnel DOWN   Kafka connected no    events made  3199   confirmed   436   on disk  2743 (oldest 137 s)
+  TUNNEL CUT + 143 s   tunnel DOWN   Kafka connected no    events made  3305   confirmed   436   on disk  2869 (oldest 143 s)
+  TUNNEL CUT + 149 s   tunnel DOWN   Kafka connected no    events made  3414   confirmed   436   on disk  2970 (oldest 149 s)
+  TUNNEL CUT + 154 s   tunnel DOWN   Kafka connected no    events made  3520   confirmed   436   on disk  3073 (oldest 154 s)
+  TUNNEL CUT + 159 s   tunnel DOWN   Kafka connected no    events made  3623   confirmed   436   on disk  3175 (oldest 159 s)
+  TUNNEL CUT + 164 s   tunnel DOWN   Kafka connected no    events made  3725   confirmed   436   on disk  3276 (oldest 164 s)
+  TUNNEL CUT + 169 s   tunnel DOWN   Kafka connected no    events made  3827   confirmed   436   on disk  3379 (oldest 169 s)
+  TUNNEL CUT + 175 s   tunnel DOWN   Kafka connected no    events made  3930   confirmed   436   on disk  3481 (oldest 174 s)
+  TUNNEL CUT + 180 s   tunnel DOWN   Kafka connected no    events made  4032   confirmed   436   on disk  3584 (oldest 179 s)
+  TUNNEL CUT + 185 s   tunnel DOWN   Kafka connected no    events made  4133   confirmed   436   on disk  3687 (oldest 184 s)
+
+[4/5] The restore: wg-quick up wg0  (the producer reconnects and sends what waited on its disk, oldest first)
+  restored   +   5 s   tunnel up     Kafka connected no    events made  4238   confirmed   436   on disk  3789 (oldest 189 s)   alert EdgeSiteUnreachable cleared
+  restored   +  11 s   tunnel up     Kafka connected no    events made  4354   confirmed   436   on disk  3915 (oldest 196 s)
+  restored   +  16 s   tunnel up     Kafka connected no    events made  4458   confirmed   436   on disk  4017 (oldest 201 s)
+  restored   +  21 s   tunnel up     Kafka connected yes   events made  4561   confirmed  3646   on disk   909 (oldest 45 s)
+  restored   +  26 s   tunnel up     Kafka connected yes   events made  4665   confirmed  4663   on disk     2 (oldest 0 s)
+  restored   +  31 s   tunnel up     Kafka connected yes   events made  4767   confirmed  4762   on disk     9 (oldest 0 s)
+  restored   +  37 s   tunnel up     Kafka connected yes   events made  4869   confirmed  4867   on disk     4 (oldest 0 s)
+  restored   +  42 s   tunnel up     Kafka connected yes   events made  4971   confirmed  4967   on disk     2 (oldest 0 s)
+  restored   +  47 s   tunnel up     Kafka connected yes   events made  5074   confirmed  5072   on disk     1 (oldest 0 s)
+  restored   +  52 s   tunnel up     Kafka connected yes   events made  5176   confirmed  5174   on disk     1 (oldest 0 s)
+  restored   +  57 s   tunnel up     Kafka connected yes   events made  5200   confirmed  5200   on disk     0 (oldest 0 s)   the disk is empty
+
+[5/5] The count: GET /runs/drill-1205-015024?expected=5200  (through the tunnel, with the login)
+      {"complete": true, "distinct_seq": 5200, "expected": 5200, "first_seq": 1, "last_seq": 5200, "missing_count": 0, "missing_first": [], "run_id": "drill-1205-015024", "stored": 5200, "unexpected_count": 0}
+
+WHAT HAPPENED
+  the tunnel was down for     185 seconds
+  alert EdgeSiteUnreachable  fired 28 s after the cut, and cleared 5 s after the restore
+  the probe said              TUNNEL: the gateway machine answers outside the tunnel, but nothing passes through it. Bring the tunnel up again: make tunnel-up
+  events made meanwhile       3700  (6 of them were confirmed by Kafka just before the cut took effect; at the end of the outage 3687 waited on the edge disk, the oldest for 184 s)
+  after the restore           handshake after 5 s, Kafka connection after 21 s, edge disk empty after 57 s
+  events made in the run      5200 of 5200
+  second copies dropped       0  (at-least-once sending: an event whose confirmation was lost is sent again, and stored once)
+  the cloud site holds        5200 of 5200 events, 0 missing
+
+CHECKS
+  ok        The tunnel was really cut   (after wg-quick down the WireGuard interface and its handshake were gone)
+  ok        The producer noticed that Kafka was gone   (its Kafka connection was lost 11 s after the cut)
+  ok        The probe pointed at the tunnel   (verdict: tunnel)
+  ok        The alert EdgeSiteUnreachable fired   (firing 28 s after the cut)
+  ok        Events made during the outage were kept on the edge disk   (3700 events were made between the last look before the cut and the restore; 6 of them were confirmed by Kafka just before the cut took effect; 3687 waited on the disk when it came back)
+  ok        Kafka confirmed nothing while the tunnel was down   (0 events were confirmed between 15 s after the cut and the restore)
+  ok        The tunnel came back and the producer reconnected   (handshake 5 s and Kafka connection 21 s after the restore)
+  ok        The edge disk emptied   (empty 57 s after the restore)
+  ok        The alert EdgeSiteUnreachable cleared again   (cleared 5 s after the restore)
+  ok        The cloud site holds every event, exactly once   (stored 5200 of 5200, missing 0)
+  ok        No second copy arrived, so none had to be dropped   (the processor dropped 0 second copies, so this run did not use the rule that drops them; the unit tests cover that rule)
+
+RESULT: PASS - the tunnel was down for 185 seconds, the edge kept every event on its disk, and after the restore the cloud site holds all 5200 events exactly once

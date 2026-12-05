@@ -1,0 +1,13 @@
+HEALTH  2026-12-04 18:54 CST   (each signal is taken from outside the thing it watches; none of them needs Prometheus or Grafana)
+
+  Edge containers              both running
+  Tunnel handshake             8 seconds ago
+  Where it breaks (probe)      OK: the tunnel carries traffic and the Kafka door of the cloud site answers
+  Producer, its own numbers    connected to Kafka: yes, 4 events waiting on the edge disk, circuit breaker closed
+  REST API through the tunnel  /health 200, /ready 200
+  Stored flows, read twice     452, then 553 after 5 s (growing)
+  Pipeline pods (ready/all)    kafka 1/1, mongo 1/1, processor 1/1, restapi 2/2
+  Monitoring pods (ready/all)  prometheus 1/1, grafana 1/1, loki 1/1, alloy 3/3, kafka-exporter 1/1, mongodb-exporter 1/1
+  Traffic through the tunnel   cloud to laptop (the cloud's data out, billed) 1.8 MiB, laptop to cloud (free) 4.9 MiB; the billed direction is 27 percent of the traffic, about $0.000168 at $0.09 per GB if none of the free allowance were left
+
+VERDICT: OPERATING - every signal is fine.

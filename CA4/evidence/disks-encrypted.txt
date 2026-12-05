@@ -1,0 +1,2 @@
+EBS volumes tagged Project=CS5287-CA4 in us-east-2, one Encrypted flag per volume:
+True	True	True	True

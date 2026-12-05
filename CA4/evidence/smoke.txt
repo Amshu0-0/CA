@@ -1,0 +1,36 @@
+bash scripts/admin-tunnel.sh start
+The SSH forward is open already (127.0.0.1:16443 -> the Kubernetes API of the server).
+NS=ca4 KUBECTL=kubectl TERRAFORM=terraform /Users/<user>/venv-ca4/bin/python scripts/smoke-test.py 
+Smoke test: one tagged event through the whole pipeline (namespace ca4)
+
+[1/6] The stack is running
+      kafka-0 and mongo-0 are ready; 2 processor pod and 2 REST API pods are ready
+      the edge containers are running
+
+[2/6] Send one event with a unique trace id, from the edge site, through the tunnel
+      trace id: smoke-1205-005631-9752
+      the producer finished after 1 s and printed:
+        {"ts":"2026-12-05T00:56:32.166+00:00","level":"info","service":"producer","msg":"sent","trace_id":"smoke-1205-005631-9752","topic":"network-flows","partition":1,"offset":809}
+      Kafka stored the event in partition 1 at offset 809 of topic network-flows
+
+[3/6] Kafka holds it
+      read back from partition 1, offset 809 with kafka-console-consumer:
+        {"trace_id": "smoke-1205-005631-9752", "Label": "SMOKE-TEST", "Source IP": "192.168.10.5", "Destination IP": "34.199.20.76", "Destination Port": "443", "Protocol": "6", "Timestamp": "7/7/2017 10:17", "...": "84 more fields"}
+      topic network-flows: 3 partitions, replication factor 1, 2632 messages in total (867 + 882 + 883)
+
+[4/6] The processor read it and stored it
+      [pod/processor-6df8d86d5d-lzl2z/processor] {"ts":"2026-12-05T00:56:32.173+00:00","level":"info","service":"processor","msg":"stored","trace_id":"smoke-1205-005631-9752","topic":"network-flows","partition":1,"offset":809}
+      it is the same partition and offset that the producer was told
+      consumer group processor: partition 0 at 1022 of 1022 (behind: 0), partition 1 at 1083 of 1083 (behind: 0), partition 2 at 1096 of 1096 (behind: 0)
+
+[5/6] MongoDB holds the record
+      1 record with this trace id: {"trace_id": "smoke-1205-005631-9752", "Label": "SMOKE-TEST", "Source IP": "192.168.10.5", "Destination IP": "34.199.20.76", "Destination Port": "443", "Protocol": "6", "Timestamp": "7/7/2017 10:17", "...": "84 more fields"}
+      the collection holds 3201 records in total
+
+[6/6] The REST API returns it, through the tunnel
+      GET /events/smoke-1205-005631-9752    (HTTPS, node port 30080 of the server, called from the edge container, so through the tunnel; the login is read from the Secret restapi-login, the password is not printed)
+      answer: HTTP 200
+        {"found": true, "event": {"trace_id": "smoke-1205-005631-9752", "Label": "SMOKE-TEST", "Source IP": "192.168.10.5", "Destination IP": "34.199.20.76", "Destination Port": "443", "Protocol": "6", "Timestamp": "7/7/2017 10:17", "...": "84 more fields"}}
+      GET /stats  ->  HTTP 200 {"collection":"flows","database":"ca4","documents":3201}
+
+RESULT: PASS - event smoke-1205-005631-9752 went edge producer -> tunnel -> Kafka (partition 1, offset 809) -> processor -> MongoDB -> REST API in 50 s

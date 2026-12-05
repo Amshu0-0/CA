@@ -1,0 +1,711 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "name": "The tunnel was really cut",
+      "ok": true,
+      "detail": "after wg-quick down the WireGuard interface and its handshake were gone"
+    },
+    {
+      "name": "The producer noticed that Kafka was gone",
+      "ok": true,
+      "detail": "its Kafka connection was lost 11 s after the cut"
+    },
+    {
+      "name": "The probe pointed at the tunnel",
+      "ok": true,
+      "detail": "verdict: tunnel"
+    },
+    {
+      "name": "The alert EdgeSiteUnreachable fired",
+      "ok": true,
+      "detail": "firing 28 s after the cut"
+    },
+    {
+      "name": "Events made during the outage were kept on the edge disk",
+      "ok": true,
+      "detail": "3700 events were made between the last look before the cut and the restore; 6 of them were confirmed by Kafka just before the cut took effect; 3687 waited on the disk when it came back"
+    },
+    {
+      "name": "Kafka confirmed nothing while the tunnel was down",
+      "ok": true,
+      "detail": "0 events were confirmed between 15 s after the cut and the restore"
+    },
+    {
+      "name": "The tunnel came back and the producer reconnected",
+      "ok": true,
+      "detail": "handshake 5 s and Kafka connection 21 s after the restore"
+    },
+    {
+      "name": "The edge disk emptied",
+      "ok": true,
+      "detail": "empty 57 s after the restore"
+    },
+    {
+      "name": "The alert EdgeSiteUnreachable cleared again",
+      "ok": true,
+      "detail": "cleared 5 s after the restore"
+    },
+    {
+      "name": "The cloud site holds every event, exactly once",
+      "ok": true,
+      "detail": "stored 5200 of 5200, missing 0"
+    },
+    {
+      "name": "No second copy arrived, so none had to be dropped",
+      "ok": true,
+      "detail": "the processor dropped 0 second copies, so this run did not use the rule that drops them; the unit tests cover that rule"
+    }
+  ],
+  "marks": {
+    "before_cut": {
+      "phase": "warmup",
+      "t": 21.67846475006081,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 0.0,
+      "oldest": 0.0,
+      "created": 433.0,
+      "confirmed": 430.0,
+      "sending": 1.0
+    },
+    "cut_seen": true,
+    "alert_asked": true,
+    "disconnected": 10.68186741694808,
+    "probe": {
+      "verdict": "tunnel",
+      "checks": {
+        "gateway_tunnel": false,
+        "kafka_door": false,
+        "gateway_outside": true
+      },
+      "sentence": "TUNNEL: the gateway machine answers outside the tunnel, but nothing passes through it. Bring the tunnel up again: make tunnel-up"
+    },
+    "settled": {
+      "phase": "outage",
+      "t": 22.74010079202708,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 445.0,
+      "oldest": 22.301377058029175,
+      "created": 894.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    "alert_fired": 28.37021362502128,
+    "at_restore": {
+      "phase": "outage",
+      "t": 184.72733216697816,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 3687.0,
+      "oldest": 184.3326153755188,
+      "created": 4133.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    "outage_seconds": 184.92939670803025,
+    "handshake": 5.014236249960959,
+    "alert_cleared": 5.014236249960959,
+    "reconnected": 21.171219541924074,
+    "drained": 57.04881095897872,
+    "final": {
+      "phase": "recovery",
+      "t": 57.04881095897872,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 0.0,
+      "oldest": 0.0,
+      "created": 5200.0,
+      "confirmed": 5200.0,
+      "sending": 0.0
+    }
+  },
+  "timeline": [
+    {
+      "phase": "warmup",
+      "t": 0.06237775005865842,
+      "tunnel": true,
+      "connected": 0.0,
+      "spool": 0.0,
+      "oldest": 0.0,
+      "created": 2.0,
+      "confirmed": 0.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "warmup",
+      "t": 5.197232458041981,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 1.0,
+      "oldest": 0.023058652877807617,
+      "created": 104.0,
+      "confirmed": 99.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "warmup",
+      "t": 10.499845708021894,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 0.0,
+      "oldest": 0.0,
+      "created": 210.0,
+      "confirmed": 209.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "warmup",
+      "t": 15.638337000040337,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 0.0,
+      "oldest": 0.0,
+      "created": 312.0,
+      "confirmed": 311.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "warmup",
+      "t": 20.857397375046276,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 1.0,
+      "oldest": 0.021332979202270508,
+      "created": 418.0,
+      "confirmed": 414.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "warmup",
+      "t": 21.67846475006081,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 0.0,
+      "oldest": 0.0,
+      "created": 433.0,
+      "confirmed": 430.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 5.022303832927719,
+      "tunnel": false,
+      "connected": 1.0,
+      "spool": 84.0,
+      "oldest": 4.224697113037109,
+      "created": 540.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 10.68186741694808,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 205.0,
+      "oldest": 10.247530698776245,
+      "created": 653.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 22.74010079202708,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 445.0,
+      "oldest": 22.301377058029175,
+      "created": 894.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 28.37021362502128,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 567.0,
+      "oldest": 28.34843420982361,
+      "created": 1007.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 33.98577870801091,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 668.0,
+      "oldest": 33.38673996925354,
+      "created": 1119.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 39.11318141699303,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 769.0,
+      "oldest": 38.431424379348755,
+      "created": 1222.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 44.236720707966015,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 869.0,
+      "oldest": 43.47270703315735,
+      "created": 1324.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 49.367282500024885,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 990.0,
+      "oldest": 49.5286169052124,
+      "created": 1426.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 54.86490625003353,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 1092.0,
+      "oldest": 54.58960723876953,
+      "created": 1537.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 60.00366283301264,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 1192.0,
+      "oldest": 59.64198398590088,
+      "created": 1640.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 65.12649991700891,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 1294.0,
+      "oldest": 64.69712853431702,
+      "created": 1742.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 70.33078787499107,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 1397.0,
+      "oldest": 69.8275899887085,
+      "created": 1845.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 75.89560675004032,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 1504.0,
+      "oldest": 75.20038723945618,
+      "created": 1958.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 81.18592337495647,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 1625.0,
+      "oldest": 81.29131627082825,
+      "created": 2063.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 86.57977020798717,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 1727.0,
+      "oldest": 86.36465454101562,
+      "created": 2171.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 91.73438000003807,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 1829.0,
+      "oldest": 91.42721104621887,
+      "created": 2274.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 96.8521554999752,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 1930.0,
+      "oldest": 96.47136163711548,
+      "created": 2377.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 101.96299366699532,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 2031.0,
+      "oldest": 101.5488052368164,
+      "created": 2478.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 107.05887612502556,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 2132.0,
+      "oldest": 106.62339878082275,
+      "created": 2580.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 112.18120287498459,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 2234.0,
+      "oldest": 111.70393896102905,
+      "created": 2683.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 117.29314491699915,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 2336.0,
+      "oldest": 116.78937816619873,
+      "created": 2785.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 122.39783616701607,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 2437.0,
+      "oldest": 121.87889575958252,
+      "created": 2887.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 127.51645708293654,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 2539.0,
+      "oldest": 126.96131539344788,
+      "created": 2989.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 132.7853222079575,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 2641.0,
+      "oldest": 132.0571744441986,
+      "created": 3095.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 138.00704579195008,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 2743.0,
+      "oldest": 137.22077298164368,
+      "created": 3199.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 143.28263495792635,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 2869.0,
+      "oldest": 143.43453788757324,
+      "created": 3305.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 148.71924620796926,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 2970.0,
+      "oldest": 148.5421895980835,
+      "created": 3414.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 154.03553849994205,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 3073.0,
+      "oldest": 153.64787769317627,
+      "created": 3520.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 159.16856333299074,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 3175.0,
+      "oldest": 158.75544214248657,
+      "created": 3623.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 164.2889352919301,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 3276.0,
+      "oldest": 163.8714578151703,
+      "created": 3725.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 169.41001987503842,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 3379.0,
+      "oldest": 168.97678875923157,
+      "created": 3827.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 174.50496487494092,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 3481.0,
+      "oldest": 174.10400414466858,
+      "created": 3930.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 179.62809979193844,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 3584.0,
+      "oldest": 179.21558332443237,
+      "created": 4032.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "outage",
+      "t": 184.72733216697816,
+      "tunnel": false,
+      "connected": 0.0,
+      "spool": 3687.0,
+      "oldest": 184.3326153755188,
+      "created": 4133.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "recovery",
+      "t": 5.014236249960959,
+      "tunnel": true,
+      "connected": 0.0,
+      "spool": 3789.0,
+      "oldest": 189.4533748626709,
+      "created": 4238.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "recovery",
+      "t": 10.823266708990559,
+      "tunnel": true,
+      "connected": 0.0,
+      "spool": 3915.0,
+      "oldest": 195.74622249603271,
+      "created": 4354.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "recovery",
+      "t": 16.02539037493989,
+      "tunnel": true,
+      "connected": 0.0,
+      "spool": 4017.0,
+      "oldest": 200.84578561782837,
+      "created": 4458.0,
+      "confirmed": 436.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "recovery",
+      "t": 21.171219541924074,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 909.0,
+      "oldest": 45.42443823814392,
+      "created": 4561.0,
+      "confirmed": 3646.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "recovery",
+      "t": 26.324861874920316,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 2.0,
+      "oldest": 0.0944819450378418,
+      "created": 4665.0,
+      "confirmed": 4663.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "recovery",
+      "t": 31.44603545893915,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 9.0,
+      "oldest": 0.4120607376098633,
+      "created": 4767.0,
+      "confirmed": 4762.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "recovery",
+      "t": 36.56685295898933,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 4.0,
+      "oldest": 0.17313718795776367,
+      "created": 4869.0,
+      "confirmed": 4867.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "recovery",
+      "t": 41.67781683395151,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 2.0,
+      "oldest": 0.10779523849487305,
+      "created": 4971.0,
+      "confirmed": 4967.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "recovery",
+      "t": 46.80060837499332,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 1.0,
+      "oldest": 0.031119823455810547,
+      "created": 5074.0,
+      "confirmed": 5072.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "recovery",
+      "t": 51.912820958998054,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 1.0,
+      "oldest": 0.01301431655883789,
+      "created": 5176.0,
+      "confirmed": 5174.0,
+      "sending": 1.0
+    },
+    {
+      "phase": "recovery",
+      "t": 57.04881095897872,
+      "tunnel": true,
+      "connected": 1.0,
+      "spool": 0.0,
+      "oldest": 0.0,
+      "created": 5200.0,
+      "confirmed": 5200.0,
+      "sending": 0.0
+    }
+  ],
+  "report": {
+    "complete": true,
+    "distinct_seq": 5200,
+    "expected": 5200,
+    "first_seq": 1,
+    "last_seq": 5200,
+    "missing_count": 0,
+    "missing_first": [],
+    "run_id": "drill-1205-015024",
+    "stored": 5200,
+    "unexpected_count": 0
+  },
+  "second_copies": 0.0,
+  "plan": {
+    "run_id": "drill-1205-015024",
+    "rate": 20,
+    "outage": 180,
+    "warmup": 20,
+    "tail": 60,
+    "total": 5200,
+    "sample": 5,
+    "drain_timeout": 600,
+    "verify_timeout": 90
+  }
+}
