@@ -1,0 +1,16 @@
+HEALTH  2026-12-04 23:09 CST   (each signal is taken from outside the thing it watches; none of them needs Prometheus or Grafana)
+
+  Edge containers              both running
+  Tunnel handshake             10 seconds ago
+  Where it breaks (probe)      OK: the tunnel carries traffic and the Kafka door of the cloud site answers
+  Producer, its own numbers    connected to Kafka: yes, 6 events waiting on the edge disk, circuit breaker closed
+  REST API through the tunnel  /health no answer, /ready no answer
+  Stored flows, read twice     could not be read (the REST API or MongoDB does not answer)
+  Pipeline pods (ready/all)    kafka 1/1, mongo 0/0, processor 0/1, restapi 0/2
+  Monitoring pods (ready/all)  prometheus 1/1, grafana 1/1, loki 1/1, alloy 3/3, kafka-exporter 1/1, mongodb-exporter 1/1
+  Traffic through the tunnel   cloud to laptop (the cloud's data out, billed) 4.5 MiB, laptop to cloud (free) 58.6 MiB
+
+VERDICT: DEGRADED - the pipeline still does its job and no event is lost, but not everything works:
+  - the REST API does not answer through the tunnel: its pods are out of service while MongoDB is down, so the data cannot be read
+  - MongoDB is not ready: nothing can be stored or read, Kafka keeps the events and the processor stores them when MongoDB is back (make mongo-up if you stopped it)
+  - no processor pod is ready: Kafka keeps the events, they are stored when a processor is ready again

@@ -1,0 +1,14 @@
+HEALTH  2026-12-04 22:50 CST   (each signal is taken from outside the thing it watches; none of them needs Prometheus or Grafana)
+
+  Edge containers              both running
+  Tunnel handshake             62 seconds ago
+  Where it breaks (probe)      OK: the tunnel carries traffic and the Kafka door of the cloud site answers
+  Producer, its own numbers    connected to Kafka: yes, 1 events waiting on the edge disk, circuit breaker closed
+  REST API through the tunnel  /health 200, /ready 200
+  Stored flows, read twice     25027, then 25134 after 5 s (growing)
+  Pipeline pods (ready/all)    kafka 1/1, mongo 1/1, processor 1/1, restapi 2/2
+  Monitoring pods (ready/all)  prometheus 0/0, grafana 0/0, loki 0/0, alloy 3/3, kafka-exporter 1/1, mongodb-exporter 1/1
+  Traffic through the tunnel   cloud to laptop (the cloud's data out, billed) 3.2 MiB, laptop to cloud (free) 38.9 MiB
+
+VERDICT: DEGRADED - the pipeline still does its job and no event is lost, but not everything works:
+  - the monitoring is down or incomplete (prometheus 0/0, grafana 0/0, loki 0/0): no alerts, no dashboards, no log search, and make alerts fails. The pipeline does not use it, so events still flow (design section 11). Bring it back:  make monitoring-up

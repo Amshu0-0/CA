@@ -1,0 +1,4 @@
+bash scripts/admin-tunnel.sh start
+The SSH forward is open already (127.0.0.1:16443 -> the Kubernetes API of the server).
+error: timed out waiting for the condition
+make: *** [alerts] Error 1

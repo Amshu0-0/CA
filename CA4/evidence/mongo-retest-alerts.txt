@@ -1,0 +1,6 @@
+bash scripts/admin-tunnel.sh start
+The SSH forward is open already (127.0.0.1:16443 -> the Kubernetes API of the server).
+"alertname":"EventsWaitingInKafka"
+"action":"Runbook: runbook.md, section 5 (Events arrive but are not stored). Run: make diagnose"
+"summary":"More than 500 events wait in Kafka for the processor, for a minute: it is down, stuck, or MongoDB is down"
+"state":"firing"

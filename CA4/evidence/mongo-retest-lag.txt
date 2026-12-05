@@ -1,0 +1,2 @@
+Events waiting in Kafka for the processor:
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1796447409.502,"2794"]}]}}

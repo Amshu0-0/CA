@@ -1,0 +1,4 @@
+Fri Dec  4 23:11:23 CST 2026
+bash scripts/admin-tunnel.sh start
+The SSH forward is open already (127.0.0.1:16443 -> the Kubernetes API of the server).
+No alert is pending or firing.

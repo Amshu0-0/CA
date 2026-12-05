@@ -1,0 +1,4 @@
+"name":"CloudNotStoring"
+"name":"EventsWaitingInKafka"
+"name":"EdgeSiteUnreachable"
+"name":"EdgeBacklogGrowing"

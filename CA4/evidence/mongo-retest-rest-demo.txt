@@ -1,0 +1,12 @@
+REST API of the pipeline (service restapi, namespace ca4)
+  Location        cloud site (AWS us-east-2), subnet 10.20.1.0/24, the k3s server at 10.20.1.10, node port 30080 -> pod port 8443
+  Access path     edge laptop -> api.ca4.internal (the hosts entry of the tunnel container leads to 10.20.1.10) -> WireGuard tunnel (10.99.1.2 -> 10.99.1.1) -> VPC route -> node port 30080
+  Security        HTTPS only (certificate of the stack CA, with the name api.ca4.internal); HTTP basic login on every path except /health and /ready;
+                  AWS security group: node port 30080 open only to the tunnel range 10.99.1.0/30, not to the internet;
+                  NetworkPolicy restapi-ingress; the REST API reads MongoDB with a read-only account
+
+  GET /health                                        without login -> 200  {"status":"ok"}
+  GET /stats                                         without login -> 401  {"error":"login required"}
+  GET /stats                                         with login    -> 200  {"collection":"flows","database":"ca4","documents":33005}
+  GET /runs/mdrill2?expected=3000                    with login    -> 200  {"complete":true,"distinct_seq":3000,"expected":3000,"first_seq":1,"last_seq":3000,"missing_count":0,"missing_first":[],"run_id":"mdrill2","stored":30...
+  GET /alerts                                        with login    -> 200  {"alerts":[{"ACK Flag Count":"0","Active Max":"0.0","Active Mean":"0.0","Active Min":"0.0","Active Std":"0.0","Average Packet Size":"3.0","Avg Bwd Seg...
