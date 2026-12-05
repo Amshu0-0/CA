@@ -147,7 +147,7 @@ A seventh check is run by hand: `docker exec -i ca4-edge-producer python - < scr
 
 ## 4. How to run it
 
-**You need** on the laptop: Terraform (1.6 or newer), Ansible, `kubectl`, `ssh`, Docker Desktop (running), `python3` with PyYAML, and AWS credentials that Terraform can use (the same ones as CA3). Only `make verify` and `make test` need extra Python packages (PyYAML, pytest and the ones in `tests/requirements.txt`); if your `python3` lacks them, make a virtual environment, install `tests/requirements.txt` into it, and run for example `make verify PYTHON=$HOME/venv-ca4/bin/python`. The three images of the cloud site are built by GitHub Actions ([`.github/workflows/ca4-images.yml`](.github/workflows/ca4-images.yml)); after the first run of that workflow, make the three packages `ca4-processor`, `ca4-restapi` and `ca4-producer` public once (GitHub: your profile, Packages, the package, Package settings, Change visibility), so the cluster can pull them without a password.
+**You need** on the laptop: Terraform (1.6 or newer), Ansible, `kubectl`, `ssh`, Docker Desktop (running), `python3` with PyYAML, and AWS credentials that Terraform can use (the same ones as CA3). Only `make verify` and `make test` need extra Python packages (PyYAML, pytest and the ones in `tests/requirements.txt`); if your `python3` lacks them, make a virtual environment, install `tests/requirements.txt` into it, and run for example `make verify PYTHON=$HOME/venv-ca4/bin/python`. The three images of the cloud site are built by GitHub Actions ([`.github/workflows/ca4-images.yml`](../.github/workflows/ca4-images.yml)); after the first run of that workflow, make the three packages `ca4-processor`, `ca4-restapi` and `ca4-producer` public once (GitHub: your profile, Packages, the package, Package settings, Change visibility), so the cluster can pull them without a password.
 
 ```
 make deploy       # cloud site, stack, edge site and the proof, from a clean clone: one command (about 5 minutes: 4 min 58 s measured once, from a clean clone, on 2 December 2026)
@@ -215,7 +215,7 @@ sequenceDiagram
 
 ## 7. Deviations from CA2
 
-CA4 extends the CA3 stack, which extended CA2. What CA3 changed from CA0 to CA2 (TLS and logins everywhere, the Secrets made inside the cluster, 25 NetworkPolicies, Pod Security `restricted`, the monitoring, the HTTPS REST API) is in [CA3's README](../CA3/README.md), section *Deviations from CA0, CA1 and CA2*; all of it is still true in CA4. The table below lists what CA4 changed on top.
+CA4 extends the CA3 stack, which extended CA2. What CA3 changed from CA0 to CA2 (TLS and logins on Kafka, MongoDB and the REST API only, the Secrets made inside the cluster, 25 NetworkPolicies, Pod Security `restricted`, the monitoring, the HTTPS REST API) is in [CA3's README](../CA3/README.md), section *Deviations from CA0, CA1 and CA2*; all of it is still true in CA4. The table below lists what CA4 changed on top.
 
 | Area | CA3 | CA4 | Why |
 |---|---|---|---|
